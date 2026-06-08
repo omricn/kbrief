@@ -27,6 +27,14 @@
 
 **Requirements:** AUTH-01, AUTH-02, AUTH-03, APIM-03
 
+**Plans:** 4 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Project scaffold: root package.json, server/ skeleton, .env.example, .gitignore
+- [ ] 01-02-PLAN.md — SQLite database: better-sqlite3 instance, full schema init (users, preferences, delivery_logs, token_usage)
+- [ ] 01-03-PLAN.md — MSAL backend auth: AuthProvider class, /auth routes, /api/me endpoint, requireAuth middleware
+- [ ] 01-04-PLAN.md — React frontend + SSO: Vite + MSAL browser, Kramer brand scaffold, login/logout UI, admin nav link
+
 **Tasks:**
 1. Initialize Node.js/Express backend with project structure (`/api`, `/scheduler`, `/routes`, `/services`)
 2. Initialize React frontend with Vite (or CRA), Kramer brand scaffold (GT Eesti font, color palette)
@@ -215,4 +223,4 @@
 
 ---
 *Roadmap created: 2026-06-08*
-*Last updated: 2026-06-08 after initialization*
+*Last updated: 2026-06-08 after Phase 1 planning*
