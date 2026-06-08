@@ -7,7 +7,8 @@
     "dev:server": "nodemon server/index.js",
     "dev:client": "vite --config client/vite.config.js",
     "build": "npm run build --prefix client",
-    "start": "NODE_ENV=production node server/index.js"
+    "start": "node server/index.js",
+    "postinstall": "npm install --prefix server --omit=dev"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
