@@ -30,8 +30,8 @@
 **Plans:** 4 plans
 
 Plans:
-- [ ] 01-01-PLAN.md — Project scaffold: root package.json, server/ skeleton, .env.example, .gitignore
-- [ ] 01-02-PLAN.md — SQLite database: better-sqlite3 instance, full schema init (users, preferences, delivery_logs, token_usage)
+- [x] 01-01-PLAN.md — Project scaffold: root package.json, server/ skeleton, .env.example, .gitignore (2026-06-08)
+- [x] 01-02-PLAN.md — SQLite database: better-sqlite3 instance, full schema init (users, preferences, delivery_logs, token_usage) (2026-06-08)
 - [ ] 01-03-PLAN.md — MSAL backend auth: AuthProvider class, /auth routes, /api/me endpoint, requireAuth middleware
 - [ ] 01-04-PLAN.md — React frontend + SSO: Vite + MSAL browser, Kramer brand scaffold, login/logout UI, admin nav link
 
