@@ -1,0 +1,63 @@
+/* ── GT Eesti Display font faces ────────────────────────────────────────────── */
+/* Source: C:/Users/ocohen/kdesk/static/css/custom.css — verified values */
+
+@font-face {
+  font-family: 'GT Eesti Display Lt';
+  src: url('../assets/fonts/GT-Eesti-Display-Light.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'GT Eesti Display Md';
+  src: url('../assets/fonts/GT-Eesti-Display-Medium.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+}
+
+/* ── Kramer brand CSS variables ─────────────────────────────────────────────── */
+
+:root {
+  --kramer-purple:   #8205B4;
+  --kramer-mint:     #69FFC3;
+  --kramer-pink:     #BE0078;
+  --kramer-neutral:  #DCDDDE;
+  --kramer-dark:     #1f1f1f;
+  --kramer-surface:  #2c2c2c;
+  --kramer-surface2: #383838;
+  --kramer-border:   #484848;
+
+  --font-body:    'GT Eesti Display Lt', system-ui, sans-serif;
+  --font-heading: 'GT Eesti Display Md', system-ui, sans-serif;
+  --fs-body:      17px;
+  --fs-subhead:   23px;
+  --fs-title:     29px;
+}
+
+/* ── Base styles ─────────────────────────────────────────────────────────────── */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  background-color: var(--kramer-dark);
+  color: var(--kramer-neutral);
+  margin: 0;
+  padding: 0;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+}
+
+a {
+  color: var(--kramer-mint);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
