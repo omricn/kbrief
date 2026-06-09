@@ -59,7 +59,8 @@ if (process.env.NODE_ENV === 'production') {
   app.use(express.static(path.join(__dirname, '../client/dist')));
 
   // React Router catch-all — serve index.html for any non-API, non-auth route
-  app.get('*', (req, res) => {
+  // Express 5 requires named wildcards; bare '*' throws in path-to-regexp v8
+  app.get('/*splat', (req, res) => {
     res.sendFile(path.join(__dirname, '../client/dist', 'index.html'));
   });
 }
