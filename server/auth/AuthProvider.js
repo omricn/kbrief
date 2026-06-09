@@ -44,7 +44,9 @@ class AuthProvider {
           state,
           scopes: options.scopes || [],
           redirectUri: options.redirectUri,
-          responseMode: msal.ResponseMode.FORM_POST,
+          // QUERY mode: Microsoft redirects back via GET, so SameSite=Lax session
+          // cookie is included. FORM_POST is a cross-origin POST — session cookie dropped.
+          responseMode: msal.ResponseMode.QUERY,
           codeChallenge: challenge,
           codeChallengeMethod: 'S256',
         };
@@ -60,7 +62,9 @@ class AuthProvider {
           req.session.authCodeUrlRequest
         );
 
-        res.redirect(authCodeUrlResponse);
+        // Save session to SQLite before redirect — ensures pkceCodes is
+        // persisted before the browser navigates to Microsoft and back.
+        req.session.save(() => res.redirect(authCodeUrlResponse));
       } catch (err) {
         next(err);
       }
@@ -75,7 +79,11 @@ class AuthProvider {
   handleRedirect() {
     return async (req, res, next) => {
       try {
-        if (!req.body || !req.body.code) {
+        // QUERY mode: code arrives as query param (GET); FORM_POST would be req.body
+        const code  = req.query.code  || req.body?.code;
+        const state = req.query.state || req.body?.state;
+
+        if (!code) {
           return res.status(400).send('Missing auth code in callback');
         }
 
@@ -89,10 +97,10 @@ class AuthProvider {
         const tokenResponse = await msalInstance.acquireTokenByCode(
           {
             ...req.session.authCodeRequest,
-            code: req.body.code,
-            codeVerifier: req.session.pkceCodes.verifier,
+            code,
+            codeVerifier: req.session.pkceCodes?.verifier,
           },
-          req.body
+          req.query
         );
 
         // Store token cache + account in session — no tokens sent to React (D-09)
@@ -101,10 +109,10 @@ class AuthProvider {
         req.session.account           = tokenResponse.account;
         req.session.isAuthenticated   = true;
 
-        const state = JSON.parse(
-          this.cryptoProvider.base64Decode(req.body.state)
+        const stateObj = JSON.parse(
+          this.cryptoProvider.base64Decode(state)
         );
-        res.redirect(state.successRedirect);
+        res.redirect(stateObj.successRedirect);
       } catch (err) {
         next(err);
       }

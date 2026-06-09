@@ -19,12 +19,11 @@ router.get('/login', authProvider.login({
 }));
 
 /**
- * POST /auth/redirect
- * Microsoft posts the auth code here as form data (FORM_POST mode).
- * express.urlencoded() in server/index.js MUST be registered before this router.
+ * GET /auth/redirect
+ * Microsoft redirects here with ?code=...&state=... (QUERY response mode).
  * Exchanges code for tokens, stores in session, redirects to app.
  */
-router.post('/redirect', authProvider.handleRedirect());
+router.get('/redirect', authProvider.handleRedirect());
 
 /**
  * GET /auth/logout
