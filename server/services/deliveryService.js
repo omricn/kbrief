@@ -85,7 +85,7 @@ function splitMd(md) {
 
 // ── Email HTML builder — simple older structure ───────────────────────────────
 
-function buildEmailHtml(briefText, dateLabel, timeLabel) {
+function buildEmailHtml(briefText, dateLabel, timeLabel, stats) {
   const { intro, sections } = splitMd(briefText);
 
   // Extract H1 greeting line from intro (e.g. "# Good afternoon, Omri")
@@ -107,6 +107,19 @@ function buildEmailHtml(briefText, dateLabel, timeLabel) {
     renderBlock(body)
   ).join('\n');
 
+  let statsLine = '';
+  if (stats) {
+    const parts = [];
+    if (stats.emails)      parts.push(`${stats.emails} email${stats.emails !== 1 ? 's' : ''}`);
+    if (stats.calendar)    parts.push(`${stats.calendar} calendar event${stats.calendar !== 1 ? 's' : ''}`);
+    if (stats.chats)       parts.push(`${stats.chats} Teams message${stats.chats !== 1 ? 's' : ''}`);
+    if (stats.transcripts) parts.push(`${stats.transcripts} transcript${stats.transcripts !== 1 ? 's' : ''}`);
+    const window = stats.lookbackDays ? ` &mdash; last ${stats.lookbackDays} day${stats.lookbackDays !== 1 ? 's' : ''}` : '';
+    if (parts.length) {
+      statsLine = `<p style="margin:0 0 6px;font-size:12px;color:#aaa">Generated from ${parts.join(' &middot; ')}${window}</p>\n`;
+    }
+  }
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -118,7 +131,7 @@ ${introRest ? renderBlock(introRest) : ''}
 ${sectionHtml}
 
 <hr style="border:none;border-top:1px solid #ddd;margin:24px 0 16px">
-<p style="margin:0;font-size:12px;color:#aaa">
+${statsLine}<p style="margin:0;font-size:12px;color:#aaa">
   Sent by KBrief &mdash;
   <a href="https://kbrief.kramerav.com" style="color:#8205B4;text-decoration:none">Manage preferences</a>
 </p>
@@ -192,7 +205,7 @@ async function sendTeamsDM(entraOid, briefText) {
 
 // ── Email delivery ────────────────────────────────────────────────────────────
 
-async function sendEmail(userEmail, displayName, briefText) {
+async function sendEmail(userEmail, displayName, briefText, stats) {
   const token = await getAppToken();
   const now = new Date();
   const dateLabel = now.toLocaleDateString('en-IL', {
@@ -207,7 +220,7 @@ async function sendEmail(userEmail, displayName, briefText) {
   await graphPost(`/users/kbrief@kramerav.com/sendMail`, token, {
     message: {
       subject:        `Your KBrief — ${dateLabel}`,
-      body:           { contentType: 'HTML', content: buildEmailHtml(briefText, dateLabel, timeLabel) },
+      body:           { contentType: 'HTML', content: buildEmailHtml(briefText, dateLabel, timeLabel, stats) },
       toRecipients:   [{ emailAddress: { address: userEmail, name: displayName || userEmail } }],
     },
   });

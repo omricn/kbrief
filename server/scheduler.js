@@ -48,15 +48,18 @@ async function deliverToUser(userRow) {
   };
 
   // 1. Generate brief
-  let brief;
+  let brief, dataFetched;
   try {
     const result = await generateBrief(userRow.id, userRow.entra_oid, prefs);
     brief = result.brief;
+    dataFetched = result.dataFetched;
   } catch (err) {
     console.error(`[scheduler] brief generation failed for ${userRow.email}:`, err.message);
     logDelivery(userRow.id, 'brief', 'error', err.message);
     return;
   }
+
+  const emailStats = dataFetched ? { ...dataFetched, lookbackDays: prefs.lookbackDays } : undefined;
 
   // 2. Deliver via configured channel(s)
   const method = prefs.deliveryMethod;
@@ -74,7 +77,7 @@ async function deliverToUser(userRow) {
 
   if (method === 'email' || method === 'both') {
     try {
-      await sendEmail(userRow.email, userRow.display_name, brief);
+      await sendEmail(userRow.email, userRow.display_name, brief, emailStats);
       logDelivery(userRow.id, 'email', 'success', null);
       console.log(`[scheduler] Email delivered to ${userRow.email}`);
     } catch (err) {
