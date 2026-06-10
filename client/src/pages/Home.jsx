@@ -67,7 +67,7 @@ export default function Home() {
       <div style={cardStyle}>
         <img src={kramerLogo} alt="Kramer" style={logoStyle} />
         <h1 style={titleStyle}>KBrief</h1>
-        <p style={subtitleStyle}>Your daily AI briefing from Microsoft 365</p>
+        <p style={subtitleStyle}>Your personal briefing partner</p>
         {/* Navigates to Express /auth/login route — proxied by Vite in dev */}
         <a href="/auth/login" style={buttonStyle}>
           Sign in with Microsoft

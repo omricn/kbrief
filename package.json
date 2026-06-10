@@ -1,17 +1,19 @@
 {
-  "name": "kbrief",
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
-    "dev:server": "nodemon server/index.js",
-    "dev:client": "vite --config client/vite.config.js",
-    "build": "npm run build --prefix client",
-    "start": "node server/index.js",
-    "postinstall": "npm install --prefix server --omit=dev"
+    "start": "node server/index.js"
   },
-  "devDependencies": {
-    "concurrently": "^9.2.1",
-    "nodemon": "^3.1.14"
-  }
+  "dependencies": {
+    "express-session": "^1.19.0",
+    "dotenv": "^17.4.2",
+    "better-sqlite3-session-store": "^0.1.0",
+    "express": "^5.2.1",
+    "cors": "^2.8.5",
+    "@azure/msal-node": "^5.2.3",
+    "better-sqlite3": "^12.10.0",
+    "@anthropic-ai/sdk": "^0.39.0",
+    "node-cron": "^3.0.3"
+  },
+  "name": "kbrief"
 }

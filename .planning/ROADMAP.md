@@ -12,7 +12,7 @@
 
 | # | Phase | Goal | Requirements | Status |
 |---|-------|------|-------------|--------|
-| 1 | Foundation & Auth | Project scaffolded with working SSO login | AUTH-01, AUTH-02, AUTH-03, APIM-03 | Pending |
+| 1 | Foundation & Auth | Project scaffolded with working SSO login | AUTH-01, AUTH-02, AUTH-03, APIM-03 | **Complete** ✓ |
 | 2 | Enrollment & Preferences | User can enroll and configure all briefing preferences | ENRL-01–03, PREF-01–07 | Pending |
 | 3 | Briefing Engine | System generates a valid AI briefing from live M365 data | BENG-01–08 | Pending |
 | 4 | Delivery & Scheduler | Briefings delivered on schedule via Teams/email; failures logged | DLVR-01–03, SCHED-01–03, LOGS-01, LOGS-03 | Pending |
@@ -32,8 +32,8 @@
 Plans:
 - [x] 01-01-PLAN.md — Project scaffold: root package.json, server/ skeleton, .env.example, .gitignore (2026-06-08)
 - [x] 01-02-PLAN.md — SQLite database: better-sqlite3 instance, full schema init (users, preferences, delivery_logs, token_usage) (2026-06-08)
-- [ ] 01-03-PLAN.md — MSAL backend auth: AuthProvider class, /auth routes, /api/me endpoint, requireAuth middleware
-- [ ] 01-04-PLAN.md — React frontend + SSO: Vite + MSAL browser, Kramer brand scaffold, login/logout UI, admin nav link
+- [x] 01-03-PLAN.md — MSAL backend auth: AuthProvider class, /auth routes, /api/me endpoint, requireAuth middleware (2026-06-09)
+- [x] 01-04-PLAN.md — React frontend: Vite, Kramer brand scaffold, login/logout UI, admin nav link (2026-06-09)
 
 **Tasks:**
 1. Initialize Node.js/Express backend with project structure (`/api`, `/scheduler`, `/routes`, `/services`)

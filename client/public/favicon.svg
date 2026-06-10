@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Dark background with rounded corners -->
+  <rect width="64" height="64" rx="12" fill="#1f1f1f"/>
+  <!-- K letterform — bold, white -->
+  <text x="9" y="52"
+    font-family="'Helvetica Neue','Arial Black',Arial,sans-serif"
+    font-size="52"
+    font-weight="900"
+    fill="#ffffff"
+    letter-spacing="-1">K</text>
+  <!-- Notification dot — KramerAV mint (#69FFC3) -->
+  <circle cx="52" cy="12" r="9" fill="#1f1f1f"/>
+  <circle cx="52" cy="12" r="7" fill="#69FFC3"/>
+</svg>

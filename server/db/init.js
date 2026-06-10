@@ -24,10 +24,11 @@ function initDb() {
       user_id             INTEGER NOT NULL REFERENCES users(id),
       delivery_time       TEXT    NOT NULL DEFAULT '07:00',
       timezone            TEXT    NOT NULL DEFAULT 'Asia/Jerusalem',
-      delivery_method     TEXT    NOT NULL DEFAULT 'teams',
-      data_scope          TEXT    NOT NULL DEFAULT 'email,calendar',
+      delivery_method     TEXT    NOT NULL DEFAULT 'both',
+      data_scope          TEXT    NOT NULL DEFAULT 'mailbox,calendar,teams,transcripts',
       language            TEXT    NOT NULL DEFAULT 'en',
-      lookback_days       INTEGER NOT NULL DEFAULT 7,
+      lookback_days       INTEGER NOT NULL DEFAULT 14,
+      report_complexity   INTEGER NOT NULL DEFAULT 1,
       custom_instructions TEXT,
       updated_at          DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -51,6 +52,20 @@ function initDb() {
       created_at    DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // Migrations for existing databases
+  const migrations = [
+    `ALTER TABLE preferences ADD COLUMN report_complexity INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE preferences ADD COLUMN delivery_method TEXT NOT NULL DEFAULT 'both'`,
+    // Normalise any legacy 'email' value that snuck into data_scope
+    `UPDATE preferences SET data_scope = replace(data_scope, 'email', 'mailbox') WHERE data_scope LIKE '%email%' AND data_scope NOT LIKE '%mailbox%'`,
+    // Remove duplicate preferences rows (keep only the latest per user) then enforce uniqueness
+    `DELETE FROM preferences WHERE id NOT IN (SELECT MAX(id) FROM preferences GROUP BY user_id)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS preferences_user_id_unique ON preferences (user_id)`,
+  ];
+  for (const sql of migrations) {
+    try { db.exec(sql); } catch (_) { /* column already exists */ }
+  }
 
   console.log('Database schema initialized (CREATE TABLE IF NOT EXISTS)');
 }

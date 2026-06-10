@@ -21,6 +21,24 @@ client/.vite/
 *.log
 npm-debug.log*
 
+# Deployment artifacts
+deploy.zip
+*.zip
+$deploy/
+__deploy_tmp/
+kbrief-teams-app/
+
+# Email samples and personal files
+Emails/
+_app_logs/
+app_logs*/
+*.msg
+
+# Misc
+CLAUDE.md
+Domain validation*
+Kbrief info.txt
+
 # OS
 .DS_Store
 Thumbs.db

@@ -2,6 +2,7 @@
 
 const router = require('express').Router();
 const { requireAuth } = require('../middleware/requireAuth');
+const db = require('../db/index');
 
 // Parse ADMIN_EMAILS here as well so /api/me can compute isAdmin
 // (Intentionally re-parsed here rather than importing from middleware to avoid
@@ -11,27 +12,256 @@ const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '')
   .map(e => e.trim().toLowerCase())
   .filter(Boolean);
 
+const VALID_DATA_SCOPE = ['mailbox', 'calendar', 'teams', 'transcripts'];
+const VALID_LOOKBACK   = [1, 3, 7, 14, 30, 60];
+const VALID_DELIVERY   = ['email', 'teams', 'both'];
+
 /**
  * GET /api/me
  * Returns identity info for the currently authenticated session.
- * React frontend calls this to determine if user is logged in (D-09).
+ * Also upserts the user into the users table and creates default preferences
+ * if they don't exist.
  *
  * Returns 401 { authenticated: false } if no session.
- * Returns 200 { authenticated: true, email, displayName, isAdmin } if authenticated.
+ * Returns 200 { authenticated: true, email, displayName, isAdmin, isEnrolled } if authenticated.
  */
 router.get('/me', (req, res) => {
   if (!req.session.isAuthenticated || !req.session.account) {
     return res.status(401).json({ authenticated: false });
   }
 
-  const email = (req.session.account.username || '').toLowerCase();
+  const email     = (req.session.account.username || '').toLowerCase();
+  const name      = req.session.account.name || '';
+  const entraOid  = req.session.account.localAccountId || '';
+
+  // Upsert user
+  const upsert = db.prepare(`
+    INSERT INTO users (email, display_name, entra_oid, last_seen)
+    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(entra_oid) DO UPDATE SET
+      email        = excluded.email,
+      display_name = excluded.display_name,
+      last_seen    = CURRENT_TIMESTAMP
+  `);
+  upsert.run(req.session.account.username, name, entraOid);
+
+  // Get user row for id and is_enrolled
+  const user = db.prepare('SELECT id, is_enrolled FROM users WHERE entra_oid = ?').get(entraOid);
+
+  // Create default preferences if none exist
+  if (user) {
+    db.prepare('INSERT OR IGNORE INTO preferences (user_id) VALUES (?)').run(user.id);
+  }
 
   res.json({
     authenticated: true,
     email:         req.session.account.username,
-    displayName:   req.session.account.name,
+    displayName:   name,
     isAdmin:       ADMIN_EMAILS.includes(email),
+    isEnrolled:    user ? Boolean(user.is_enrolled) : false,
   });
+});
+
+/**
+ * GET /api/preferences
+ * Returns the authenticated user's preferences.
+ */
+router.get('/preferences', requireAuth, (req, res) => {
+  const entraOid = req.session.account.localAccountId || '';
+  const user = db.prepare('SELECT id FROM users WHERE entra_oid = ?').get(entraOid);
+
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  let prefs = db.prepare('SELECT * FROM preferences WHERE user_id = ?').get(user.id);
+
+  if (!prefs) {
+    // Create defaults and fetch again
+    db.prepare('INSERT OR IGNORE INTO preferences (user_id) VALUES (?)').run(user.id);
+    prefs = db.prepare('SELECT * FROM preferences WHERE user_id = ?').get(user.id);
+  }
+
+  const enrolled = db.prepare('SELECT is_enrolled FROM users WHERE id = ?').get(user.id);
+
+  res.json({
+    isEnrolled:         Boolean(enrolled && enrolled.is_enrolled),
+    deliveryTime:       prefs.delivery_time       || '07:00',
+    deliveryMethod:     prefs.delivery_method     || 'both',
+    dataScope:          (prefs.data_scope || 'mailbox,calendar,teams,transcripts').split(',').filter(s => VALID_DATA_SCOPE.includes(s)),
+    lookbackDays:       prefs.lookback_days        != null ? prefs.lookback_days : 14,
+    reportComplexity:   prefs.report_complexity    != null ? prefs.report_complexity : 1,
+    customInstructions: prefs.custom_instructions  || '',
+  });
+});
+
+/**
+ * PUT /api/preferences
+ * Updates the authenticated user's preferences.
+ */
+router.put('/preferences', requireAuth, (req, res) => {
+  const entraOid = req.session.account.localAccountId || '';
+  const user = db.prepare('SELECT id FROM users WHERE entra_oid = ?').get(entraOid);
+
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const {
+    isEnrolled,
+    deliveryTime,
+    deliveryMethod,
+    dataScope,
+    lookbackDays,
+    reportComplexity,
+    customInstructions,
+  } = req.body;
+
+  // Validate
+  if (reportComplexity !== undefined) {
+    const rc = Number(reportComplexity);
+    if (!Number.isInteger(rc) || rc < 0 || rc > 3) {
+      return res.status(400).json({ error: 'reportComplexity must be 0-3' });
+    }
+  }
+
+  if (lookbackDays !== undefined && !VALID_LOOKBACK.includes(Number(lookbackDays))) {
+    return res.status(400).json({ error: `lookbackDays must be one of: ${VALID_LOOKBACK.join(', ')}` });
+  }
+
+  if (deliveryMethod !== undefined && !VALID_DELIVERY.includes(deliveryMethod)) {
+    return res.status(400).json({ error: 'deliveryMethod must be email, teams, or both' });
+  }
+
+  if (dataScope !== undefined) {
+    if (!Array.isArray(dataScope)) {
+      return res.status(400).json({ error: 'dataScope must be an array' });
+    }
+    // Silently drop any unknown keys (e.g. legacy 'email' stored from old data)
+    req.body.dataScope = dataScope.filter(s => VALID_DATA_SCOPE.includes(s));
+  }
+
+  // Ensure exactly one preferences row exists for this user
+  const existingPref = db.prepare('SELECT id FROM preferences WHERE user_id = ?').get(user.id);
+  if (!existingPref) {
+    db.prepare('INSERT INTO preferences (user_id) VALUES (?)').run(user.id);
+    console.log(`[preferences] created default row for user ${user.id}`);
+  }
+
+  const update = db.prepare(`
+    UPDATE preferences SET
+      delivery_time       = COALESCE(?, delivery_time),
+      delivery_method     = COALESCE(?, delivery_method),
+      data_scope          = COALESCE(?, data_scope),
+      lookback_days       = COALESCE(?, lookback_days),
+      report_complexity   = COALESCE(?, report_complexity),
+      custom_instructions = COALESCE(?, custom_instructions),
+      updated_at          = CURRENT_TIMESTAMP
+    WHERE user_id = ?
+  `);
+
+  const result = update.run(
+    deliveryTime       !== undefined ? deliveryTime       : null,
+    deliveryMethod     !== undefined ? deliveryMethod     : null,
+    dataScope          !== undefined ? dataScope.join(',') : null,
+    lookbackDays       !== undefined ? Number(lookbackDays) : null,
+    reportComplexity   !== undefined ? Number(reportComplexity) : null,
+    customInstructions !== undefined ? customInstructions : null,
+    user.id,
+  );
+
+  if (result.changes === 0) {
+    console.error(`[preferences] UPDATE changed 0 rows for user ${user.id} — no preferences row found`);
+  } else {
+    console.log(`[preferences] saved for user ${user.id} (${entraOid.slice(0, 8)}…)`);
+  }
+
+  // Update enrollment status if provided
+  if (isEnrolled !== undefined) {
+    db.prepare('UPDATE users SET is_enrolled = ? WHERE id = ?')
+      .run(isEnrolled ? 1 : 0, user.id);
+  }
+
+  res.json({ saved: true });
+});
+
+/**
+ * POST /api/enrollment
+ * Enrolls the authenticated user to receive briefings.
+ */
+router.post('/enrollment', requireAuth, (req, res) => {
+  const entraOid = req.session.account.localAccountId || '';
+  const user = db.prepare('SELECT id FROM users WHERE entra_oid = ?').get(entraOid);
+
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  db.prepare('UPDATE users SET is_enrolled = 1 WHERE id = ?').run(user.id);
+  res.json({ enrolled: true });
+});
+
+/**
+ * DELETE /api/enrollment
+ * Un-enrolls the authenticated user from receiving briefings.
+ */
+router.delete('/enrollment', requireAuth, (req, res) => {
+  const entraOid = req.session.account.localAccountId || '';
+  const user = db.prepare('SELECT id FROM users WHERE entra_oid = ?').get(entraOid);
+
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  db.prepare('UPDATE users SET is_enrolled = 0 WHERE id = ?').run(user.id);
+  res.json({ enrolled: false });
+});
+
+/**
+ * POST /api/briefing/generate
+ * Generates a brief for the authenticated user using their saved preferences.
+ */
+router.post('/briefing/generate', requireAuth, async (req, res) => {
+  const entraOid = req.session.account.localAccountId || '';
+  const user = db.prepare('SELECT id FROM users WHERE entra_oid = ?').get(entraOid);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+
+  let prefs = db.prepare('SELECT * FROM preferences WHERE user_id = ?').get(user.id);
+  if (!prefs) {
+    db.prepare('INSERT OR IGNORE INTO preferences (user_id) VALUES (?)').run(user.id);
+    prefs = db.prepare('SELECT * FROM preferences WHERE user_id = ?').get(user.id);
+  }
+
+  prefs.dataScope          = (prefs.data_scope || 'mailbox,calendar,teams,transcripts').split(',').filter(Boolean);
+  prefs.lookbackDays       = prefs.lookback_days    ?? 14;
+  prefs.reportComplexity   = prefs.report_complexity ?? 1;
+  prefs.customInstructions = prefs.custom_instructions || '';
+
+  try {
+    const { generateBrief } = require('../services/briefingService');
+    const result = await generateBrief(user.id, entraOid, prefs);
+    res.json({ status: 'ok', ...result });
+  } catch (err) {
+    console.error('[/api/briefing/generate]', err);
+    res.status(500).json({ error: err.message || 'Brief generation failed' });
+  }
+});
+
+/**
+ * DELETE /api/delivery-logs/today
+ * Clears today's delivery log entries for the current user.
+ * Allows re-delivery after a failed or duplicate run.
+ */
+router.delete('/delivery-logs/today', requireAuth, (req, res) => {
+  const entraOid = req.session.account.localAccountId || '';
+  const user = db.prepare('SELECT id FROM users WHERE entra_oid = ?').get(entraOid);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+
+  const result = db.prepare(
+    `DELETE FROM delivery_logs WHERE user_id = ? AND date(delivered_at) = date('now')`
+  ).run(user.id);
+
+  res.json({ cleared: result.changes });
 });
 
 module.exports = router;

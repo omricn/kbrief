@@ -1,15 +1,10 @@
 'use strict';
 
-const msal = require('@azure/msal-node');
-const { msalConfig } = require('../authConfig');
+const msal            = require('@azure/msal-node');
+const cookieSignature = require('cookie-signature');
+const cookiePkg       = require('cookie');
+const { msalConfig, REDIRECT_URI } = require('../authConfig');
 
-/**
- * AuthProvider wraps ConfidentialClientApplication to handle the PKCE-enhanced
- * auth code flow for Express. All token handling stays server-side — no tokens
- * are sent to the React client (D-09).
- *
- * Pattern source: https://learn.microsoft.com/en-us/azure/active-directory/develop/tutorial-v2-nodejs-webapp-msal
- */
 class AuthProvider {
   constructor(config) {
     this.msalConfig = config;
@@ -21,50 +16,27 @@ class AuthProvider {
   }
 
   /**
-   * Returns Express middleware that initiates the auth code flow.
-   * Generates PKCE codes, stores them in session, redirects to Microsoft.
+   * Initiates the auth code flow (QUERY response mode, no PKCE).
+   * PKCE is only required for public clients (SPA/mobile); a confidential
+   * client with a client secret already provides equivalent security.
+   * Not using PKCE eliminates the session-save-before-redirect timing issue.
    */
   login(options = {}) {
     return async (req, res, next) => {
       try {
-        // Encode the post-login redirect destination in the state parameter
         const state = this.cryptoProvider.base64Encode(
           JSON.stringify({ successRedirect: options.successRedirect || '/' })
         );
 
-        const { verifier, challenge } = await this.cryptoProvider.generatePkceCodes();
-
-        // Store PKCE codes in session — needed in the callback (leg 2)
-        req.session.pkceCodes = {
-          challengeMethod: 'S256',
-          verifier,
-          challenge,
-        };
-        req.session.authCodeUrlRequest = {
-          state,
-          scopes: options.scopes || [],
-          redirectUri: options.redirectUri,
-          // QUERY mode: Microsoft redirects back via GET, so SameSite=Lax session
-          // cookie is included. FORM_POST is a cross-origin POST — session cookie dropped.
-          responseMode: msal.ResponseMode.QUERY,
-          codeChallenge: challenge,
-          codeChallengeMethod: 'S256',
-        };
-        req.session.authCodeRequest = {
-          state,
-          scopes: options.scopes || [],
-          redirectUri: options.redirectUri,
-          code: '', // filled in by handleRedirect
-        };
-
         const msalInstance = this.getMsalInstance();
-        const authCodeUrlResponse = await msalInstance.getAuthCodeUrl(
-          req.session.authCodeUrlRequest
-        );
+        const authCodeUrlResponse = await msalInstance.getAuthCodeUrl({
+          state,
+          scopes: options.scopes || [],
+          redirectUri: options.redirectUri,
+          responseMode: msal.ResponseMode.QUERY,
+        });
 
-        // Save session to SQLite before redirect — ensures pkceCodes is
-        // persisted before the browser navigates to Microsoft and back.
-        req.session.save(() => res.redirect(authCodeUrlResponse));
+        res.redirect(authCodeUrlResponse);
       } catch (err) {
         next(err);
       }
@@ -72,16 +44,17 @@ class AuthProvider {
   }
 
   /**
-   * Returns Express middleware that handles the POST callback from Microsoft.
-   * Exchanges auth code for tokens, stores cache + account in session.
-   * Microsoft sends the auth code as form data (FORM_POST mode).
+   * Handles the GET callback from Microsoft (?code=...&state=...).
+   * Exchanges auth code for tokens and stores identity in session.
+   * No PKCE verifier needed (confidential client flow).
    */
   handleRedirect() {
     return async (req, res, next) => {
       try {
-        // QUERY mode: code arrives as query param (GET); FORM_POST would be req.body
-        const code  = req.query.code  || req.body?.code;
-        const state = req.query.state || req.body?.state;
+        const code  = req.query.code;
+        const state = req.query.state;
+
+        console.log('[handleRedirect] code present:', !!code, '| session ID:', req.session?.id);
 
         if (!code) {
           return res.status(400).send('Missing auth code in callback');
@@ -89,40 +62,58 @@ class AuthProvider {
 
         const msalInstance = this.getMsalInstance();
 
-        // Pitfall 3: MUST deserialize token cache from session before calling acquireTokenByCode
         if (req.session.tokenCache) {
           msalInstance.getTokenCache().deserialize(req.session.tokenCache);
         }
 
         const tokenResponse = await msalInstance.acquireTokenByCode(
           {
-            ...req.session.authCodeRequest,
+            redirectUri: REDIRECT_URI,
+            scopes: ['openid', 'profile', 'email'],
             code,
-            codeVerifier: req.session.pkceCodes?.verifier,
           },
           req.query
         );
 
-        // Store token cache + account in session — no tokens sent to React (D-09)
-        req.session.tokenCache        = msalInstance.getTokenCache().serialize();
-        req.session.idToken           = tokenResponse.idToken;
-        req.session.account           = tokenResponse.account;
-        req.session.isAuthenticated   = true;
+        console.log('[handleRedirect] token acquired for:', tokenResponse?.account?.username);
 
-        const stateObj = JSON.parse(
-          this.cryptoProvider.base64Decode(state)
-        );
-        res.redirect(stateObj.successRedirect);
+        req.session.tokenCache      = msalInstance.getTokenCache().serialize();
+        req.session.account         = tokenResponse.account;
+        req.session.isAuthenticated = true;
+
+        const stateObj = JSON.parse(this.cryptoProvider.base64Decode(state));
+
+        req.session.save(err => {
+          if (err) {
+            console.error('[handleRedirect] session.save error:', err);
+            return next(err);
+          }
+          console.log('[handleRedirect] session saved, redirecting to:', stateObj.successRedirect);
+
+          // Manually set the session cookie.
+          // express-session normally uses on-headers (patches res.writeHead) to set the
+          // cookie, but that mechanism doesn't fire reliably on Express 5 + Node 22.
+          // Explicitly signing and setting the header here guarantees the browser gets it.
+          const secret  = process.env.SESSION_SECRET || 'dev-secret-change-in-production';
+          const signed   = 's:' + cookieSignature.sign(req.session.id, secret);
+          const serialized = cookiePkg.serialize('connect.sid', signed, {
+            httpOnly: true,
+            secure:   process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            path:     '/',
+            maxAge:   8 * 60 * 60,
+          });
+          res.setHeader('Set-Cookie', serialized);
+
+          res.redirect(stateObj.successRedirect);
+        });
       } catch (err) {
+        console.error('[handleRedirect] error:', err.message, err.stack);
         next(err);
       }
     };
   }
 
-  /**
-   * Returns Express middleware that logs out: destroys session, redirects
-   * to Azure logout endpoint which then redirects to POST_LOGOUT_REDIRECT_URI.
-   */
   logout(options = {}) {
     return (req, res) => {
       const logoutUri = [
@@ -135,5 +126,4 @@ class AuthProvider {
   }
 }
 
-// Export a single shared instance (auth config is static)
 module.exports = new AuthProvider(msalConfig);

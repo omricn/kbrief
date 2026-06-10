@@ -70,4 +70,11 @@ if (process.env.NODE_ENV === 'production') {
 app.listen(PORT, () => {
   console.log(`KBrief server running on http://localhost:${PORT}`);
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+
+  // Start delivery scheduler after server is listening
+  try {
+    require('./scheduler').startScheduler();
+  } catch (err) {
+    console.error('Scheduler failed to start:', err.message);
+  }
 });

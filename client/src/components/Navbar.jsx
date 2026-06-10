@@ -4,68 +4,49 @@ import kramerLogo from '../assets/kramer_logo.png';
  * Navbar — shown when user is authenticated.
  * Displays logo, user info, navigation links.
  * Admin link is conditional on user.isAdmin (D-13, AUTH-03).
+ * Uses onNavigate for in-app SPA navigation (Home, Preferences).
+ * Uses href only for Sign out and Admin (full-page navigation).
  */
-export default function Navbar({ user }) {
-  const navStyle = {
-    display:         'flex',
-    alignItems:      'center',
-    justifyContent:  'space-between',
-    padding:         '0 2rem',
-    height:          '56px',
-    backgroundColor: 'var(--kramer-surface)',
-    borderBottom:    '1px solid var(--kramer-border)',
-  };
-
-  const logoStyle = {
-    height:     '28px',
-    objectFit:  'contain',
-  };
-
-  const linksStyle = {
-    display:    'flex',
-    gap:        '1.5rem',
-    alignItems: 'center',
-  };
-
-  const linkStyle = {
-    color:          'var(--kramer-neutral)',
-    textDecoration: 'none',
-    fontFamily:     'var(--font-body)',
-    fontSize:       'var(--fs-body)',
-    cursor:         'pointer',
-  };
-
-  const adminLinkStyle = {
-    ...linkStyle,
-    color: 'var(--kramer-mint)',
-    fontFamily: 'var(--font-heading)',
-  };
-
-  const userInfoStyle = {
-    display:    'flex',
-    alignItems: 'center',
-    gap:        '1rem',
-    fontSize:   '0.9rem',
-    color:      'var(--kramer-neutral)',
-  };
+export default function Navbar({ user, currentPage, onNavigate }) {
+  function handleNav(e, page) {
+    e.preventDefault();
+    if (onNavigate) onNavigate(page);
+  }
 
   return (
-    <nav style={navStyle}>
-      <img src={kramerLogo} alt="Kramer" style={logoStyle} />
+    <nav className="navbar">
+      <img src={kramerLogo} alt="Kramer" className="navbar-logo" />
 
-      <div style={linksStyle}>
-        <a href="/" style={linkStyle}>Home</a>
-        {/* Admin link — visible only when isAdmin is true (AUTH-03) */}
+      <div className="navbar-links">
+        <a
+          href="/"
+          className={`navbar-link${currentPage === 'home' ? ' active' : ''}`}
+          onClick={e => handleNav(e, 'home')}
+        >
+          Home
+        </a>
+
+        <a
+          href="/preferences"
+          className={`navbar-link${currentPage === 'preferences' ? ' active' : ''}`}
+          onClick={e => handleNav(e, 'preferences')}
+        >
+          Preferences
+        </a>
+
+        {/* Admin link — full-page navigation, visible only when isAdmin is true (AUTH-03) */}
         {user.isAdmin && (
-          <a href="/admin" style={adminLinkStyle}>Admin</a>
+          <a href="/admin" className="navbar-link navbar-link-admin">
+            Admin
+          </a>
         )}
       </div>
 
-      <div style={userInfoStyle}>
+      <div className="navbar-user">
         <span>{user.displayName}</span>
         <a
           href="/auth/logout"
-          style={{ ...linkStyle, color: 'var(--kramer-pink)' }}
+          style={{ color: 'var(--kramer-pink)', fontFamily: 'var(--font-body)', fontSize: 'var(--fs-body)' }}
         >
           Sign out
         </a>

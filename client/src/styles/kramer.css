@@ -15,7 +15,7 @@
   font-style: normal;
 }
 
-/* ── Kramer brand CSS variables ─────────────────────────────────────────────── */
+/* ── Kramer brand CSS variables (dark theme defaults) ───────────────────────── */
 
 :root {
   --kramer-purple:   #8205B4;
@@ -32,6 +32,24 @@
   --fs-body:      17px;
   --fs-subhead:   23px;
   --fs-title:     29px;
+}
+
+/* ── Light theme overrides ───────────────────────────────────────────────────── */
+
+[data-theme="light"] {
+  --kramer-dark:     #f4f4f4;
+  --kramer-surface:  #ffffff;
+  --kramer-surface2: #eeeeee;
+  --kramer-border:   #cccccc;
+  --kramer-neutral:  #1a1a1a;
+}
+
+/* ── Smooth theme transitions (only when class is present) ───────────────────── */
+
+.theme-transitioning *,
+.theme-transitioning *::before,
+.theme-transitioning *::after {
+  transition: background-color 0.2s, border-color 0.2s, color 0.1s !important;
 }
 
 /* ── Base styles ─────────────────────────────────────────────────────────────── */
@@ -51,6 +69,8 @@ body {
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
+  color: var(--kramer-neutral);
+  margin-top: 0;
 }
 
 a {
@@ -60,4 +80,386 @@ a {
 
 a:hover {
   text-decoration: underline;
+}
+
+/* ── Card styles ─────────────────────────────────────────────────────────────── */
+
+.card {
+  background: var(--kramer-surface);
+  border: 1px solid var(--kramer-border);
+  border-radius: 16px;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  margin-bottom: 1.5rem;
+}
+
+.card-header {
+  background: var(--kramer-surface2);
+  border-bottom: 1px solid var(--kramer-border);
+  padding: 0.85rem 1.5rem;
+  font-family: var(--font-heading);
+  font-size: var(--fs-body);
+  color: var(--kramer-neutral);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 54px;
+}
+
+.card-body {
+  padding: 1.5rem;
+}
+
+/* ── Form styles ─────────────────────────────────────────────────────────────── */
+
+.form-group {
+  margin-bottom: 1.25rem;
+}
+
+.form-label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: var(--fs-body);
+  color: var(--kramer-neutral);
+  font-family: var(--font-body);
+}
+
+.form-control {
+  background: var(--kramer-surface2);
+  border: 1px solid var(--kramer-border);
+  border-radius: 8px;
+  color: var(--kramer-neutral);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  padding: 0.6rem 0.9rem;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.form-control:focus {
+  border-color: var(--kramer-purple);
+  box-shadow: 0 0 0 3px rgba(130, 0, 180, 0.2);
+}
+
+.form-select {
+  background-color: var(--kramer-surface2);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23888' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+  border: 1px solid var(--kramer-border);
+  border-radius: 8px;
+  color: var(--kramer-neutral);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  padding: 0.6rem 2.5rem 0.6rem 0.9rem;
+  width: 100%;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.form-select:focus {
+  border-color: var(--kramer-purple);
+  box-shadow: 0 0 0 3px rgba(130, 0, 180, 0.2);
+}
+
+.form-text {
+  font-size: 14px;
+  color: #888;
+  margin-top: 0.3rem;
+}
+
+.form-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+  padding: 0.5rem 0;
+}
+
+.form-check-input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--kramer-purple);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.form-check-label {
+  cursor: pointer;
+  font-size: var(--fs-body);
+  color: var(--kramer-neutral);
+  user-select: none;
+  font-family: var(--font-body);
+}
+
+/* ── Range slider styles ─────────────────────────────────────────────────────── */
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  outline: none;
+  cursor: pointer;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  background: var(--kramer-purple);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 0 4px rgba(130, 0, 180, 0.2);
+  transition: box-shadow 0.15s;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  box-shadow: 0 0 0 7px rgba(130, 0, 180, 0.25);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  background: var(--kramer-purple);
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+}
+
+/* ── Slider tick labels ──────────────────────────────────────────────────────── */
+
+.slider-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.4rem;
+}
+
+.slider-ticks span {
+  font-size: 12px;
+  color: #888;
+}
+
+/* ── Section divider ─────────────────────────────────────────────────────────── */
+
+.section-divider {
+  height: 1px;
+  background: var(--kramer-border);
+  margin: 1.25rem 0;
+}
+
+/* ── Button styles ───────────────────────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1.25rem;
+  border-radius: 8px;
+  font-family: var(--font-heading);
+  font-size: var(--fs-body);
+  cursor: pointer;
+  border: none;
+  transition: background-color 0.15s, opacity 0.15s;
+  text-decoration: none;
+  line-height: 1.4;
+}
+
+.btn:hover {
+  text-decoration: none;
+}
+
+.btn-primary {
+  background: var(--kramer-purple);
+  color: #fff;
+  border: none;
+}
+
+.btn-primary:hover {
+  background: #9a00d6;
+}
+
+.btn-secondary {
+  background: transparent;
+  border: 1px solid var(--kramer-border);
+  color: var(--kramer-neutral);
+}
+
+.btn-secondary:hover {
+  border-color: var(--kramer-purple);
+  color: var(--kramer-neutral);
+}
+
+.btn-success {
+  background: transparent;
+  border: 1px solid var(--kramer-mint);
+  color: var(--kramer-mint);
+}
+
+.btn-success:hover {
+  background: rgba(105, 255, 195, 0.1);
+}
+
+.btn-danger-outline {
+  background: transparent;
+  border: 1px solid var(--kramer-pink);
+  color: var(--kramer-pink);
+}
+
+.btn-danger-outline:hover {
+  background: rgba(190, 0, 120, 0.1);
+}
+
+.btn:disabled,
+.btn[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-sm {
+  padding: 0.35rem 0.85rem;
+  font-size: 15px;
+}
+
+/* ── Alert styles ────────────────────────────────────────────────────────────── */
+
+.alert {
+  padding: 0.75rem 1.1rem;
+  border-radius: 10px;
+  font-size: var(--fs-body);
+  margin-bottom: 1rem;
+}
+
+.alert-success {
+  background: rgba(105, 255, 195, 0.1);
+  border: 1px solid rgba(105, 255, 195, 0.25);
+  color: var(--kramer-mint);
+}
+
+.alert-danger {
+  background: rgba(190, 0, 120, 0.12);
+  border: 1px solid rgba(190, 0, 120, 0.3);
+  color: #f8b4d9;
+}
+
+.alert-info {
+  background: rgba(130, 0, 180, 0.12);
+  border: 1px solid rgba(130, 0, 180, 0.3);
+  color: #d7a8f0;
+}
+
+/* ── Theme toggle button ─────────────────────────────────────────────────────── */
+
+.theme-toggle {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--kramer-purple);
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 0;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(130, 0, 180, 0.4);
+  transition: background 0.2s, transform 0.15s;
+  z-index: 1000;
+}
+
+.theme-toggle:hover {
+  background: #9a00d6;
+  transform: scale(1.08);
+}
+
+/* ── Navbar styles ───────────────────────────────────────────────────────────── */
+
+.navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2rem;
+  height: 56px;
+  background-color: var(--kramer-surface);
+  border-bottom: 1px solid var(--kramer-border);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.navbar-logo {
+  height: 28px;
+  object-fit: contain;
+}
+
+.navbar-links {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.navbar-link {
+  color: var(--kramer-neutral);
+  text-decoration: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  transition: color 0.15s;
+}
+
+.navbar-link:hover {
+  color: var(--kramer-mint);
+  text-decoration: none;
+}
+
+.navbar-link.active {
+  color: var(--kramer-mint);
+}
+
+.navbar-link-admin {
+  color: var(--kramer-mint);
+  font-family: var(--font-heading);
+}
+
+.navbar-user {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.9rem;
+  color: var(--kramer-neutral);
+}
+
+/* ── Scrollbar styles ────────────────────────────────────────────────────────── */
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--kramer-surface);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--kramer-border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--kramer-purple);
 }
