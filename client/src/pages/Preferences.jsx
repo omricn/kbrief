@@ -504,14 +504,16 @@ export default function Preferences({ user, onNavigate }) {
             ) : 'Save Preferences'}
           </button>
 
-          <button
-            type="button"
-            className="btn btn-success"
-            disabled={generating}
-            onClick={handleGenerateBrief}
-          >
-            {generating ? 'Generating…' : 'Generate Brief Now'}
-          </button>
+          {user.isAdmin && (
+            <button
+              type="button"
+              className="btn btn-success"
+              disabled={generating}
+              onClick={handleGenerateBrief}
+            >
+              {generating ? 'Generating…' : 'Generate Brief Now'}
+            </button>
+          )}
 
           {saveResult === 'success' && (
             <div className="alert alert-success" style={{ margin: 0 }}>
