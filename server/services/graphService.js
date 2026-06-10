@@ -43,21 +43,22 @@ async function getEmails(entraOid, lookbackDays) {
   const select = 'subject,from,receivedDateTime,bodyPreview,importance,isRead,hasAttachments,parentFolderId';
   const filter = encodeURIComponent(`receivedDateTime ge ${since}`);
 
-  // Fetch messages + folder structure so each email gets a clear folder label
-  // Inbox subfolders are labeled "Inbox/FolderName" so Claude can act on
-  // instructions like "exclude inbox subfolders" without needing folder names
-  const [data, inboxFolder, sentFolder, inboxChildren] = await Promise.all([
+  const [data, inboxFolder, sentFolder, inboxChildren, deletedFolder] = await Promise.all([
     graphGet(`/users/${entraOid}/messages?$filter=${filter}&$select=${select}&$top=50&$orderby=receivedDateTime desc`, token),
     graphGet(`/users/${entraOid}/mailFolders/inbox?$select=id`, token),
     graphGet(`/users/${entraOid}/mailFolders/sentItems?$select=id`, token),
     graphGet(`/users/${entraOid}/mailFolders/inbox/childFolders?$select=id,displayName&$top=100`, token).catch(() => ({ value: [] })),
+    graphGet(`/users/${entraOid}/mailFolders/deleteditems?$select=id`, token).catch(() => null),
   ]);
 
-  const inboxId    = inboxFolder?.id;
-  const sentId     = sentFolder?.id;
-  const childMap   = Object.fromEntries((inboxChildren?.value || []).map(f => [f.id, f.displayName]));
+  const inboxId      = inboxFolder?.id;
+  const sentId       = sentFolder?.id;
+  const deletedId    = deletedFolder?.id;
+  const childMap     = Object.fromEntries((inboxChildren?.value || []).map(f => [f.id, f.displayName]));
 
-  return (data.value || []).map(m => {
+  return (data.value || [])
+    .filter(m => !deletedId || m.parentFolderId !== deletedId)
+    .map(m => {
     let folder;
     if (m.parentFolderId === inboxId)         folder = 'Inbox';
     else if (m.parentFolderId === sentId)     folder = 'Sent Items';
