@@ -13,61 +13,58 @@ function esc(s) {
     .replace(/>/g, '&gt;');
 }
 
-// ── Inline markdown → HTML (no H2; sections are split before calling this) ───
+// ── Inline markdown → HTML ────────────────────────────────────────────────────
 
 function renderBlock(md) {
   let out = (md || '').trim();
   if (!out) return '';
 
-  // Markdown tables
+  // Markdown tables — bordered cells matching older brief style
   out = out.replace(/\|(.+)\|\n\|[-| :]+\|\n((?:\|.+\|\n?)*)/g, (_, hRow, bRows) => {
     const ths = hRow.split('|').filter(Boolean)
-      .map(h => `<th style="padding:5px 10px;border:1px solid #e0e0e0;background:#f5f0ff;font-size:12px;text-align:left">${h.trim()}</th>`)
+      .map(h => `<th style="padding:6px 10px;border:1px solid #ccc;background:#f5f5f5;text-align:left">${h.trim()}</th>`)
       .join('');
     const rows = bRows.trim().split('\n').map(row =>
       `<tr>${row.split('|').filter(Boolean)
-        .map(c => `<td style="padding:5px 10px;border:1px solid #e0e0e0;font-size:12px">${c.trim()}</td>`)
+        .map(c => `<td style="padding:6px 10px;border:1px solid #ccc;vertical-align:top">${c.trim()}</td>`)
         .join('')}</tr>`
     ).join('');
     return `<table style="border-collapse:collapse;width:100%;margin:8px 0"><thead><tr>${ths}</tr></thead><tbody>${rows}</tbody></table>`;
   });
 
-  // H3 subheadings — uppercase small caps
+  // H3 subheadings
   out = out.replace(/^### (.+)$/gm,
-    '<div style="font-size:12px;font-weight:700;color:#8205B4;text-transform:uppercase;letter-spacing:0.8px;margin:16px 0 6px">$1</div>');
+    '<h3 style="margin:16px 0 4px;font-size:15px;color:#333">$1</h3>');
 
-  // H1 greeting — large light-weight
+  // H1 — greeting (used as fallback if not stripped by buildEmailHtml)
   out = out.replace(/^# (.+)$/gm,
-    '<div style="font-size:28px;font-weight:300;color:#1a1a1a;margin:0 0 4px;line-height:1.2">$1</div>');
+    '<p style="margin:8px 0;font-size:16px">$1</p>');
 
   // Bold + italic
   out = out.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
-  out = out.replace(/\*\*(.+?)\*\*/g, '<strong style="color:#1a1a1a">$1</strong>');
-  out = out.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  out = out.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/\*(.+?)\*/g,      '<em>$1</em>');
 
   // Horizontal rule
-  out = out.replace(/^---+$/gm, '<hr style="border:none;border-top:1px solid #eeeeee;margin:10px 0">');
+  out = out.replace(/^---+$/gm, '<hr style="border:none;border-top:1px solid #ddd;margin:12px 0">');
 
   // Blockquote
   out = out.replace(/^> (.+)$/gm,
-    '<div style="margin:6px 0;padding:7px 12px;border-left:3px solid #8205B4;background:#f9f5ff;color:#555;font-size:16px;font-style:italic">$1</div>');
+    '<div style="margin:6px 0;padding:6px 12px;border-left:3px solid #8205B4;color:#555;font-style:italic">$1</div>');
 
-  // Unordered lists — table-cell layout for purple bullets in all email clients
-  out = out.replace(/((?:^- .+\n?)+)/gm, match => {
-    const rows = match.trim().split('\n').map(l => {
-      const content = l.replace(/^- /, '');
-      return `<tr>` +
-        `<td style="width:12px;padding:4px 8px 4px 0;vertical-align:top;color:#8205B4;font-size:18px;font-weight:bold;line-height:1.4">•</td>` +
-        `<td style="padding:4px 0;font-size:17px;color:#2a2a2a;line-height:1.65"><span style="font-size:17px;color:#2a2a2a;line-height:1.65">${content}</span></td>` +
-        `</tr>`;
+  // Unordered lists — standard ul/li
+  out = out.replace(/((?:^[-*] .+\n?)+)/gm, match => {
+    const items = match.trim().split('\n').map(l => {
+      const content = l.replace(/^[-*] /, '');
+      return `<li style="margin:3px 0">${content}</li>`;
     }).join('');
-    return `<table cellpadding="0" cellspacing="0" style="font-size:17px;border-collapse:collapse;width:100%;margin:6px 0"><tbody>${rows}</tbody></table>`;
+    return `<ul style="margin:6px 0;padding-left:22px">${items}</ul>`;
   });
 
   // Paragraphs — split on double newlines
   const paras = out.split(/\n\n+/).filter(Boolean);
   return paras.map(p =>
-    `<p style="margin:0 0 10px;font-size:17px;color:#2a2a2a;line-height:1.65">${p.replace(/\n/g, '<br>')}</p>`
+    `<p style="margin:8px 0">${p.replace(/\n/g, '<br>')}</p>`
   ).join('');
 }
 
@@ -86,75 +83,46 @@ function splitMd(md) {
   return { intro, sections };
 }
 
-// ── Email HTML builder — table-based layout for Outlook compatibility ─────────
+// ── Email HTML builder — simple older structure ───────────────────────────────
 
-function buildEmailHtml(briefText, today) {
+function buildEmailHtml(briefText, dateLabel, timeLabel) {
   const { intro, sections } = splitMd(briefText);
 
-  const sectionCards = sections.map(({ title, body }) =>
-    `<div style="margin-bottom:16px;border-radius:6px;overflow:hidden;border:1px solid #e0e0e0">` +
-      `<div style="background:#8205B4;padding:10px 20px">` +
-        `<span style="color:#fff;font-size:14px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase">${esc(title)}</span>` +
-      `</div>` +
-      `<div style="background:#ffffff;padding:18px 20px;font-size:17px;color:#2a2a2a">` +
-        renderBlock(body) +
-      `</div>` +
-    `</div>`
+  // Extract H1 greeting line from intro (e.g. "# Good afternoon, Omri")
+  let greeting = '';
+  let introRest = intro;
+  const greetMatch = intro.match(/^# (.+)$/m);
+  if (greetMatch) {
+    greeting = greetMatch[1];
+    introRest = intro.replace(/^# .+\n?/m, '').trim();
+  }
+
+  const header = timeLabel
+    ? `KBrief &middot; ${dateLabel} &middot; ${timeLabel}`
+    : `KBrief &middot; ${dateLabel}`;
+
+  const sectionHtml = sections.map(({ title, body }) =>
+    `<hr style="border:none;border-top:1px solid #ddd;margin:20px 0">` +
+    `<h2 style="margin:20px 0 6px;color:#8205B4;font-family:'Segoe UI',Arial,sans-serif">${esc(title)}</h2>` +
+    renderBlock(body)
   ).join('\n');
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#ffffff;font-family:'Segoe UI',Arial,sans-serif">
-<table role="presentation" cellpadding="0" cellspacing="0" width="100%">
-<tr><td>
+<body style="font-family:'Segoe UI',Arial,sans-serif;font-size:14px;line-height:1.6;color:#222;max-width:800px;margin:0 auto;padding:20px">
 
-  <!-- Brand header -->
-  <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
-    <tr>
-      <td style="background:#8205B4;padding:16px 28px">
-        <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
-          <tr>
-            <td style="color:#ffffff;font-size:20px;font-weight:700;letter-spacing:0.5px">KBrief</td>
-            <td align="right" style="color:rgba(255,255,255,0.75);font-size:14px">${today}</td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
+<h1 style="margin:0 0 12px;color:#8205B4;font-family:'Segoe UI',Arial,sans-serif">${header}</h1>
+${greeting ? `<p style="margin:8px 0">${esc(greeting)}</p>` : ''}
+${introRest ? renderBlock(introRest) : ''}
+${sectionHtml}
 
-  <!-- Greeting / intro -->
-  <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
-    <tr>
-      <td style="background:#ffffff;padding:24px 28px 18px;border-bottom:2px solid #f0f0f0">
-        ${renderBlock(intro)}
-      </td>
-    </tr>
-  </table>
+<hr style="border:none;border-top:1px solid #ddd;margin:24px 0 16px">
+<p style="margin:0;font-size:12px;color:#aaa">
+  Sent by KBrief &mdash;
+  <a href="https://kbrief.kramerav.com" style="color:#8205B4;text-decoration:none">Manage preferences</a>
+</p>
 
-  <!-- Section cards -->
-  <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
-    <tr>
-      <td style="background:#f6f6f6;padding:20px 28px 24px">
-        ${sectionCards}
-      </td>
-    </tr>
-  </table>
-
-  <!-- Footer -->
-  <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
-    <tr>
-      <td style="background:#f9f9f9;padding:12px 28px;border-top:1px solid #e8e8e8">
-        <p style="margin:0;font-size:12px;color:#aaa">
-          Sent by KBrief &mdash;
-          <a href="https://kbrief.kramerav.com" style="color:#8205B4;text-decoration:none">Manage preferences</a>
-        </p>
-      </td>
-    </tr>
-  </table>
-
-</td></tr>
-</table>
 </body>
 </html>`;
 }
@@ -226,15 +194,20 @@ async function sendTeamsDM(entraOid, briefText) {
 
 async function sendEmail(userEmail, displayName, briefText) {
   const token = await getAppToken();
-  const today = new Date().toLocaleDateString('en-IL', {
+  const now = new Date();
+  const dateLabel = now.toLocaleDateString('en-IL', {
     weekday: 'long', day: 'numeric', month: 'long',
+    timeZone: 'Asia/Jerusalem',
+  });
+  const timeLabel = now.toLocaleTimeString('en-IL', {
+    hour: '2-digit', minute: '2-digit', hour12: false,
     timeZone: 'Asia/Jerusalem',
   });
 
   await graphPost(`/users/kbrief@kramerav.com/sendMail`, token, {
     message: {
-      subject:        `Your KBrief — ${today}`,
-      body:           { contentType: 'HTML', content: buildEmailHtml(briefText, today) },
+      subject:        `Your KBrief — ${dateLabel}`,
+      body:           { contentType: 'HTML', content: buildEmailHtml(briefText, dateLabel, timeLabel) },
       toRecipients:   [{ emailAddress: { address: userEmail, name: displayName || userEmail } }],
     },
   });
