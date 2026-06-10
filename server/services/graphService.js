@@ -39,24 +39,38 @@ async function graphGet(path, token, timeoutMs = 15000) {
 
 async function getEmails(entraOid, lookbackDays) {
   const token = await getAppToken();
-  const since = new Date(Date.now() - lookbackDays * 86400000).toISOString();
   const select = 'subject,from,receivedDateTime,bodyPreview,importance,isRead,hasAttachments,parentFolderId';
+  const since  = new Date(Date.now() - lookbackDays * 86400000).toISOString();
   const filter = encodeURIComponent(`receivedDateTime ge ${since}`);
 
-  const [data, inboxFolder, sentFolder, inboxChildren, deletedFolder] = await Promise.all([
-    graphGet(`/users/${entraOid}/messages?$filter=${filter}&$select=${select}&$top=50&$orderby=receivedDateTime desc`, token),
+  // Paginate up to 3 pages of 250 (750 max) so heavy inboxes get adequate coverage,
+  // then cap at 500 before sending to Claude to keep token cost sane.
+  const MAX_PAGES = 3;
+  const PAGE_SIZE = 250;
+  const CLAUDE_CAP = 500;
+  let allMessages = [];
+  let nextUrl = `/users/${entraOid}/messages?$filter=${filter}&$select=${select}&$top=${PAGE_SIZE}&$orderby=receivedDateTime%20desc`;
+  for (let page = 0; page < MAX_PAGES && nextUrl; page++) {
+    const pageData = await graphGet(nextUrl, token);
+    allMessages = allMessages.concat(pageData.value || []);
+    nextUrl = pageData['@odata.nextLink'] || null;
+    if (allMessages.length >= CLAUDE_CAP) break;
+  }
+  allMessages = allMessages.slice(0, CLAUDE_CAP);
+
+  const [inboxFolder, sentFolder, inboxChildren, deletedFolder] = await Promise.all([
     graphGet(`/users/${entraOid}/mailFolders/inbox?$select=id`, token),
     graphGet(`/users/${entraOid}/mailFolders/sentItems?$select=id`, token),
     graphGet(`/users/${entraOid}/mailFolders/inbox/childFolders?$select=id,displayName&$top=100`, token).catch(() => ({ value: [] })),
     graphGet(`/users/${entraOid}/mailFolders/deleteditems?$select=id`, token).catch(() => null),
   ]);
 
-  const inboxId      = inboxFolder?.id;
-  const sentId       = sentFolder?.id;
-  const deletedId    = deletedFolder?.id;
-  const childMap     = Object.fromEntries((inboxChildren?.value || []).map(f => [f.id, f.displayName]));
+  const inboxId   = inboxFolder?.id;
+  const sentId    = sentFolder?.id;
+  const deletedId = deletedFolder?.id;
+  const childMap  = Object.fromEntries((inboxChildren?.value || []).map(f => [f.id, f.displayName]));
 
-  return (data.value || [])
+  return allMessages
     .filter(m => !deletedId || m.parentFolderId !== deletedId)
     .map(m => {
     let folder;

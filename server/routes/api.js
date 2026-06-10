@@ -14,7 +14,7 @@ const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '')
   .filter(Boolean);
 
 const VALID_DATA_SCOPE = ['mailbox', 'calendar', 'teams', 'transcripts'];
-const VALID_LOOKBACK   = [1, 3, 7, 14, 30, 60];
+const VALID_LOOKBACK   = [1, 3, 7, 14];
 const VALID_DELIVERY   = ['email', 'teams', 'both'];
 
 /**

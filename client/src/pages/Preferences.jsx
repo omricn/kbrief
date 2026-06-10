@@ -435,8 +435,6 @@ export default function Preferences({ user, onNavigate }) {
                     <option value={3}>Last 3 days</option>
                     <option value={7}>Last week</option>
                     <option value={14}>Last 2 weeks</option>
-                    <option value={30}>Last month</option>
-                    <option value={60}>Last 2 months</option>
                   </select>
                 </div>
 
