@@ -162,6 +162,10 @@ export default function Preferences({ user, onNavigate }) {
         setGenerateMsg(data.error || `HTTP ${r.status}`);
       } else {
         setBriefData(data);
+        if (data.deliveryErrors?.email) {
+          setGenerateResult('error');
+          setGenerateMsg('Brief generated but email failed: ' + data.deliveryErrors.email);
+        }
       }
     } catch (err) {
       setGenerateResult('error');

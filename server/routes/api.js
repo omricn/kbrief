@@ -3,6 +3,7 @@
 const router = require('express').Router();
 const { requireAuth, requireAdmin } = require('../middleware/requireAuth');
 const db = require('../db/index');
+const { sendEmail, sendTeamsDM } = require('../services/deliveryService');
 
 // Parse ADMIN_EMAILS here as well so /api/me can compute isAdmin
 // (Intentionally re-parsed here rather than importing from middleware to avoid
@@ -236,11 +237,28 @@ router.post('/briefing/generate', requireAuth, async (req, res) => {
   prefs.lookbackDays       = prefs.lookback_days    ?? 14;
   prefs.reportComplexity   = prefs.report_complexity ?? 1;
   prefs.customInstructions = prefs.custom_instructions || '';
+  prefs.deliveryMethod     = prefs.delivery_method  || 'email';
+
+  const userRow = db.prepare('SELECT email, display_name FROM users WHERE id = ?').get(user.id);
 
   try {
     const { generateBrief } = require('../services/briefingService');
     const result = await generateBrief(user.id, entraOid, prefs);
-    res.json({ status: 'ok', ...result });
+    const emailStats = result.dataFetched ? { ...result.dataFetched, lookbackDays: prefs.lookbackDays } : undefined;
+
+    // Deliver immediately — on-demand generate always sends regardless of daily log
+    const deliveryErrors = {};
+    const method = prefs.deliveryMethod;
+    if (method === 'teams' || method === 'both') {
+      try { await sendTeamsDM(entraOid, result.brief); }
+      catch (e) { deliveryErrors.teams = e.message; console.error('[generate] Teams DM failed:', e.message); }
+    }
+    if (method === 'email' || method === 'both') {
+      try { await sendEmail(userRow.email, userRow.display_name, result.brief, emailStats); }
+      catch (e) { deliveryErrors.email = e.message; console.error('[generate] email failed:', e.message); }
+    }
+
+    res.json({ status: 'ok', ...result, deliveryErrors: Object.keys(deliveryErrors).length ? deliveryErrors : undefined });
   } catch (err) {
     console.error('[/api/briefing/generate]', err);
     res.status(500).json({ error: err.message || 'Brief generation failed' });
