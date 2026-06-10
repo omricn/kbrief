@@ -155,7 +155,17 @@ export default function Preferences({ user, onNavigate }) {
     setGenerateMsg('');
     setBriefData(null);
     try {
-      const r = await fetch('/api/briefing/generate', { method: 'POST' });
+      const r = await fetch('/api/briefing/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lookbackDays:       prefs.lookbackDays,
+          reportComplexity:   prefs.reportComplexity,
+          dataScope:          prefs.dataScope,
+          deliveryMethod:     prefs.deliveryMethod,
+          customInstructions: prefs.customInstructions,
+        }),
+      });
       const data = await r.json();
       if (!r.ok || data.error) {
         setGenerateResult('error');

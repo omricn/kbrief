@@ -233,11 +233,13 @@ router.post('/briefing/generate', requireAuth, async (req, res) => {
     prefs = db.prepare('SELECT * FROM preferences WHERE user_id = ?').get(user.id);
   }
 
-  prefs.dataScope          = (prefs.data_scope || 'mailbox,calendar,teams,transcripts').split(',').filter(Boolean);
-  prefs.lookbackDays       = prefs.lookback_days    ?? 14;
-  prefs.reportComplexity   = prefs.report_complexity ?? 1;
-  prefs.customInstructions = prefs.custom_instructions || '';
-  prefs.deliveryMethod     = prefs.delivery_method  || 'email';
+  // Allow caller to override with current form values (not yet saved to DB)
+  const body = req.body || {};
+  prefs.dataScope          = Array.isArray(body.dataScope)          ? body.dataScope          : (prefs.data_scope || 'mailbox,calendar,teams,transcripts').split(',').filter(Boolean);
+  prefs.lookbackDays       = body.lookbackDays       != null        ? Number(body.lookbackDays)       : (prefs.lookback_days    ?? 14);
+  prefs.reportComplexity   = body.reportComplexity   != null        ? Number(body.reportComplexity)   : (prefs.report_complexity ?? 1);
+  prefs.customInstructions = body.customInstructions != null        ? body.customInstructions         : (prefs.custom_instructions || '');
+  prefs.deliveryMethod     = body.deliveryMethod     != null        ? body.deliveryMethod             : (prefs.delivery_method  || 'email');
 
   const userRow = db.prepare('SELECT email, display_name FROM users WHERE id = ?').get(user.id);
 
