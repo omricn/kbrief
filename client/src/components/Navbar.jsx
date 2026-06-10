@@ -34,9 +34,12 @@ export default function Navbar({ user, currentPage, onNavigate }) {
           Preferences
         </a>
 
-        {/* Admin link — full-page navigation, visible only when isAdmin is true (AUTH-03) */}
         {user.isAdmin && (
-          <a href="/admin" className="navbar-link navbar-link-admin">
+          <a
+            href="/admin"
+            className={`navbar-link navbar-link-admin${currentPage === 'admin' ? ' active' : ''}`}
+            onClick={e => handleNav(e, 'admin')}
+          >
             Admin
           </a>
         )}

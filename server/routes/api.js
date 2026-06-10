@@ -1,7 +1,7 @@
 'use strict';
 
 const router = require('express').Router();
-const { requireAuth } = require('../middleware/requireAuth');
+const { requireAuth, requireAdmin } = require('../middleware/requireAuth');
 const db = require('../db/index');
 
 // Parse ADMIN_EMAILS here as well so /api/me can compute isAdmin
@@ -261,6 +261,79 @@ router.delete('/delivery-logs/today', requireAuth, (req, res) => {
     `DELETE FROM delivery_logs WHERE user_id = ? AND date(delivered_at) = date('now')`
   ).run(user.id);
 
+  res.json({ cleared: result.changes });
+});
+
+// ── Admin routes ──────────────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/users
+ * Returns all users with their preferences and today's delivery status.
+ * Admin only.
+ */
+router.get('/admin/users', requireAuth, requireAdmin, (req, res) => {
+  const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jerusalem' });
+
+  const users = db.prepare(`
+    SELECT
+      u.id,
+      u.email,
+      u.display_name,
+      u.is_enrolled,
+      u.last_seen,
+      p.delivery_time,
+      p.delivery_method,
+      -- Today's most recent delivery log entry
+      dl.status        AS today_status,
+      dl.method        AS today_method,
+      dl.delivered_at  AS today_at,
+      dl.error_message AS today_error
+    FROM users u
+    LEFT JOIN preferences p ON p.user_id = u.id
+    LEFT JOIN delivery_logs dl ON dl.id = (
+      SELECT id FROM delivery_logs
+      WHERE user_id = u.id
+        AND date(delivered_at) = ?
+      ORDER BY id DESC
+      LIMIT 1
+    )
+    ORDER BY u.display_name COLLATE NOCASE
+  `).all(todayStr);
+
+  res.json(users.map(u => ({
+    id:            u.id,
+    email:         u.email,
+    displayName:   u.display_name,
+    isEnrolled:    Boolean(u.is_enrolled),
+    lastSeen:      u.last_seen,
+    deliveryTime:  u.delivery_time  || '07:00',
+    deliveryMethod: u.delivery_method || 'both',
+    todayStatus:   u.today_status  || null,
+    todayMethod:   u.today_method  || null,
+    todayAt:       u.today_at      || null,
+    todayError:    u.today_error   || null,
+  })));
+});
+
+/**
+ * DELETE /api/admin/users/:id/delivery-logs/today
+ * Clears today's delivery log for a specific user, allowing re-delivery.
+ * Admin only.
+ */
+router.delete('/admin/users/:id/delivery-logs/today', requireAuth, requireAdmin, (req, res) => {
+  const userId = Number(req.params.id);
+  if (!userId || !Number.isInteger(userId)) {
+    return res.status(400).json({ error: 'Invalid user id' });
+  }
+
+  const user = db.prepare('SELECT id FROM users WHERE id = ?').get(userId);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+
+  const result = db.prepare(
+    `DELETE FROM delivery_logs WHERE user_id = ? AND date(delivered_at) = date('now')`
+  ).run(userId);
+
+  console.log(`[admin] delivery log reset for user ${userId} — ${result.changes} rows cleared`);
   res.json({ cleared: result.changes });
 });
 

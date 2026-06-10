@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
 import Preferences from './pages/Preferences';
+import Admin from './pages/Admin';
 import ThemeToggle from './components/ThemeToggle';
 
 /**
@@ -17,9 +18,9 @@ export default function App() {
   const [user,        setUser]        = useState(null);
   const [loading,     setLoading]     = useState(true);
   const [currentPage, setCurrentPage] = useState(() => {
-    // Derive initial page from URL path
     const path = window.location.pathname;
     if (path === '/preferences') return 'preferences';
+    if (path === '/admin')       return 'admin';
     return 'home';
   });
 
@@ -45,6 +46,7 @@ export default function App() {
     function onPopState() {
       const path = window.location.pathname;
       if (path === '/preferences') setCurrentPage('preferences');
+      else if (path === '/admin') setCurrentPage('admin');
       else setCurrentPage('home');
     }
     window.addEventListener('popstate', onPopState);
@@ -53,7 +55,9 @@ export default function App() {
 
   function navigate(page) {
     setCurrentPage(page);
-    const path = page === 'preferences' ? '/preferences' : '/';
+    const path = page === 'preferences' ? '/preferences'
+               : page === 'admin'       ? '/admin'
+               : '/';
     window.history.pushState({}, '', path);
   }
 
@@ -95,6 +99,8 @@ export default function App() {
       <main>
         {currentPage === 'preferences' ? (
           <Preferences user={user} onNavigate={navigate} />
+        ) : currentPage === 'admin' && user.isAdmin ? (
+          <Admin onNavigate={navigate} />
         ) : (
           <div style={{ padding: '2rem', maxWidth: '900px', margin: '0 auto' }}>
 
