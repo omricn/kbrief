@@ -158,17 +158,31 @@ async function getTeamsChats(entraOid, lookbackDays) {
 async function getMeetingTranscripts(entraOid, lookbackDays) {
   const token = await getAppToken();
   const since = new Date(Date.now() - lookbackDays * 86400000).toISOString();
+  const until = new Date(Date.now() + 86400000).toISOString(); // include today
 
   try {
-    const meetData = await graphGet(
-      `/users/${entraOid}/onlineMeetings?$filter=startDateTime ge ${since}&$top=10`,
+    // Use calendarView so we catch meetings the user attended (not just organized)
+    const calData = await graphGet(
+      `/users/${entraOid}/calendarView?startDateTime=${since}&endDateTime=${until}&$select=subject,start,onlineMeeting,onlineMeetingUrl&$top=20`,
       token
     );
-    const meetings = meetData.value || [];
+    const calEvents = (calData.value || []).filter(
+      e => e.onlineMeeting?.joinUrl || e.onlineMeetingUrl
+    );
+
     const transcripts = [];
 
-    for (const meeting of meetings) {
+    for (const event of calEvents.slice(0, 10)) {
+      const joinUrl = event.onlineMeeting?.joinUrl || event.onlineMeetingUrl;
+      if (!joinUrl) continue;
       try {
+        // Look up the online meeting by join URL to get its ID
+        const meeting = await graphGet(
+          `/users/${entraOid}/onlineMeetings(JoinWebUrl='${encodeURIComponent(joinUrl)}')`,
+          token
+        );
+        if (!meeting?.id) continue;
+
         const tData = await graphGet(
           `/users/${entraOid}/onlineMeetings/${meeting.id}/transcripts?$top=3`,
           token
@@ -181,7 +195,6 @@ async function getMeetingTranscripts(entraOid, lookbackDays) {
             );
             if (!res.ok) continue;
             const vtt = await res.text();
-            // Strip VTT header and timestamps → plain text
             const text = vtt
               .split('\n')
               .filter(l => l && !l.startsWith('WEBVTT') && !l.match(/^\d{2}:\d{2}/) && !l.match(/^NOTE/))
@@ -191,8 +204,8 @@ async function getMeetingTranscripts(entraOid, lookbackDays) {
               .substring(0, 3000);
             if (text.length > 80) {
               transcripts.push({
-                subject:   meeting.subject || '(untitled)',
-                startTime: meeting.startDateTime,
+                subject:   event.subject || '(untitled)',
+                startTime: event.start?.dateTime || '',
                 content:   text,
               });
             }
