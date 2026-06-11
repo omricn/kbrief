@@ -191,11 +191,19 @@ async function getMeetingTranscripts(entraOid, lookbackDays) {
         }
 
         const tData = await graphGet(
-          `/users/${entraOid}/onlineMeetings/${meetingId}/transcripts?$top=3`,
+          `/users/${entraOid}/onlineMeetings/${meetingId}/transcripts?$top=10`,
           token
         );
-        console.log(`[transcripts] "${event.subject}": ${tData.value?.length ?? 0} transcript(s)`);
-        for (const t of (tData.value || []).slice(0, 2)) {
+        // For recurring meetings the same joinUrl covers all occurrences, so filter
+        // transcripts to only those created within 24h after this specific event's start.
+        const eventStart = event.start?.dateTime ? new Date(event.start.dateTime).getTime() : null;
+        const relevantTranscripts = (tData.value || []).filter(t => {
+          if (!eventStart || !t.createdDateTime) return true;
+          const created = new Date(t.createdDateTime).getTime();
+          return created >= eventStart && created <= eventStart + 2 * 86400000;
+        });
+        console.log(`[transcripts] "${event.subject}": ${tData.value?.length ?? 0} total, ${relevantTranscripts.length} for this occurrence`);
+        for (const t of relevantTranscripts.slice(0, 2)) {
           try {
             const res = await fetch(
               `${GRAPH}/users/${entraOid}/onlineMeetings/${meetingId}/transcripts/${t.id}/content?$format=text/vtt`,

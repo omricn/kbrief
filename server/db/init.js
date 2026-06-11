@@ -51,6 +51,14 @@ function initDb() {
       output_tokens INTEGER  NOT NULL DEFAULT 0,
       created_at    DATETIME DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS bot_conversations (
+      aad_object_id   TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL,
+      service_url     TEXT NOT NULL,
+      tenant_id       TEXT,
+      updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   // Migrations for existing databases

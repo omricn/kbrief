@@ -170,14 +170,26 @@ function buildTeamsHtml(briefText) {
 
 // ── Teams DM delivery ─────────────────────────────────────────────────────────
 
-async function sendTeamsDM(entraOid, briefText) {
-  const token = await getAppToken();
-  const appId = KBRIEF_APP_ID;
-  if (!appId) throw new Error('AZURE_CLIENT_ID not set — cannot determine KBrief app ID');
+async function getBotFrameworkToken() {
+  const params = new URLSearchParams({
+    grant_type:    'client_credentials',
+    client_id:     process.env.AZURE_CLIENT_ID,
+    client_secret: process.env.AZURE_CLIENT_SECRET,
+    scope:         'https://api.botframework.com/.default',
+  });
+  const res = await fetch(
+    `https://login.microsoftonline.com/${process.env.AZURE_TENANT_ID}/oauth2/v2.0/token`,
+    { method: 'POST', body: params }
+  );
+  const data = await res.json();
+  if (!data.access_token) throw new Error(`Bot Framework token failed: ${JSON.stringify(data)}`);
+  return data.access_token;
+}
 
+async function ensureKBriefInstalled(entraOid, graphToken, appId) {
   const installations = await graphGet(
     `/users/${entraOid}/teamwork/installedApps?$expand=teamsApp`,
-    token
+    graphToken
   );
   const allApps = installations.value || [];
   console.log(`[teams] user ${entraOid} has ${allApps.length} installed apps`);
@@ -187,45 +199,84 @@ async function sendTeamsDM(entraOid, briefText) {
   );
 
   if (!installation) {
-    console.log(`[teams] KBrief not installed for user — looking up catalog app ID...`);
+    console.log(`[teams] KBrief not installed — looking up catalog app ID...`);
     const catalog = await graphGet(
       `/appCatalogs/teamsApps?$filter=externalId eq '${appId}'&$select=id,displayName`,
-      token
+      graphToken
     );
     const catalogApp = catalog.value?.[0];
-    if (!catalogApp) throw new Error(`KBrief app not found in Teams app catalog (externalId=${appId})`);
+    if (!catalogApp) throw new Error(`KBrief not found in Teams catalog (externalId=${appId})`);
 
     console.log(`[teams] installing KBrief (catalogId=${catalogApp.id}) for user ${entraOid}...`);
     await graphPost(
       `/users/${entraOid}/teamwork/installedApps`,
-      token,
+      graphToken,
       { 'teamsApp@odata.bind': `https://graph.microsoft.com/v1.0/appCatalogs/teamsApps/${catalogApp.id}` }
     );
 
-    // Re-fetch after install
     const updated = await graphGet(
       `/users/${entraOid}/teamwork/installedApps?$expand=teamsApp`,
-      token
+      graphToken
     );
     installation = (updated.value || []).find(a =>
       a.teamsApp?.externalId === appId || a.teamsApp?.id === appId
     );
-    if (!installation) throw new Error('KBrief app install succeeded but still not visible in installedApps');
+    if (!installation) throw new Error('KBrief install succeeded but not visible in installedApps');
     console.log(`[teams] KBrief installed successfully`);
   }
 
-  console.log(`[teams] found KBrief installation: ${installation.id}`);
+  return installation;
+}
 
-  const chatData = await graphGet(
-    `/users/${entraOid}/teamwork/installedApps/${installation.id}/chat`,
-    token
-  );
-  const chatId = chatData.id;
-  if (!chatId) throw new Error('Could not retrieve Teams chat ID for this user');
+async function sendTeamsDM(entraOid, briefText) {
+  const appId    = KBRIEF_APP_ID;
+  const tenantId = process.env.AZURE_TENANT_ID;
+  if (!appId)    throw new Error('AZURE_CLIENT_ID not set');
+  if (!tenantId) throw new Error('AZURE_TENANT_ID not set');
 
-  await graphPost(`/chats/${chatId}/messages`, token, {
-    body: { contentType: 'html', content: buildTeamsHtml(briefText) },
+  // Ensure the app is installed (uses Graph API)
+  const graphToken   = await getAppToken();
+  const installation = await ensureKBriefInstalled(entraOid, graphToken, appId);
+
+  // Look up stored Bot Framework conversation reference (captured by /api/messages endpoint
+  // when Teams sent the installationUpdate activity after the app was installed)
+  const db  = require('../db');
+  const ref = db.prepare('SELECT * FROM bot_conversations WHERE aad_object_id = ?').get(entraOid);
+
+  let conversationId, serviceUrl;
+
+  if (ref) {
+    conversationId = ref.conversation_id;
+    serviceUrl     = ref.service_url.endsWith('/') ? ref.service_url : ref.service_url + '/';
+    console.log(`[teams] using stored conversation ref: ${conversationId} @ ${serviceUrl}`);
+  } else {
+    // Fallback: derive from Graph chat ID — Teams personal bot chats use the
+    // same 19:..._...@unq.gbl.spaces format as Bot Framework conversation IDs
+    const chatData = await graphGet(
+      `/users/${entraOid}/teamwork/installedApps/${installation.id}/chat`,
+      graphToken
+    );
+    conversationId = chatData.id;
+    serviceUrl     = 'https://smba.trafficmanager.net/teams/';
+    if (!conversationId) throw new Error('Could not get Teams bot chat ID and no stored conversation ref');
+    console.log(`[teams] fallback: using Graph chat ID as conversation: ${conversationId}`);
+  }
+
+  const botToken = await getBotFrameworkToken();
+  const msgRes   = await fetch(`${serviceUrl}v3/conversations/${encodeURIComponent(conversationId)}/activities`, {
+    method:  'POST',
+    headers: { Authorization: `Bearer ${botToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      type:       'message',
+      text:       buildTeamsHtml(briefText),
+      textFormat: 'xml',
+    }),
   });
+  if (!msgRes.ok) {
+    const errBody = await msgRes.text();
+    throw new Error(`Bot Framework send message ${msgRes.status}: ${errBody.substring(0, 300)}`);
+  }
+  console.log(`[teams] message sent successfully`);
 }
 
 // ── Email delivery ────────────────────────────────────────────────────────────
