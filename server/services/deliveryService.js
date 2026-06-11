@@ -182,13 +182,38 @@ async function sendTeamsDM(entraOid, briefText) {
   const allApps = installations.value || [];
   console.log(`[teams] user ${entraOid} has ${allApps.length} installed apps`);
 
-  const installation = allApps.find(a =>
+  let installation = allApps.find(a =>
     a.teamsApp?.externalId === appId || a.teamsApp?.id === appId
   );
+
   if (!installation) {
-    const ids = allApps.map(a => `${a.teamsApp?.displayName}(ext:${a.teamsApp?.externalId})`).join(', ');
-    throw new Error(`KBrief app not found in user's Teams. Installed: [${ids}]`);
+    console.log(`[teams] KBrief not installed for user — looking up catalog app ID...`);
+    const catalog = await graphGet(
+      `/appCatalogs/teamsApps?$filter=externalId eq '${appId}'&$select=id,displayName`,
+      token
+    );
+    const catalogApp = catalog.value?.[0];
+    if (!catalogApp) throw new Error(`KBrief app not found in Teams app catalog (externalId=${appId})`);
+
+    console.log(`[teams] installing KBrief (catalogId=${catalogApp.id}) for user ${entraOid}...`);
+    await graphPost(
+      `/users/${entraOid}/teamwork/installedApps`,
+      token,
+      { 'teamsApp@odata.bind': `https://graph.microsoft.com/v1.0/appCatalogs/teamsApps/${catalogApp.id}` }
+    );
+
+    // Re-fetch after install
+    const updated = await graphGet(
+      `/users/${entraOid}/teamwork/installedApps?$expand=teamsApp`,
+      token
+    );
+    installation = (updated.value || []).find(a =>
+      a.teamsApp?.externalId === appId || a.teamsApp?.id === appId
+    );
+    if (!installation) throw new Error('KBrief app install succeeded but still not visible in installedApps');
+    console.log(`[teams] KBrief installed successfully`);
   }
+
   console.log(`[teams] found KBrief installation: ${installation.id}`);
 
   const chatData = await graphGet(

@@ -163,12 +163,13 @@ async function getMeetingTranscripts(entraOid, lookbackDays) {
   try {
     // Use calendarView so we catch meetings the user attended (not just organized)
     const calData = await graphGet(
-      `/users/${entraOid}/calendarView?startDateTime=${since}&endDateTime=${until}&$select=subject,start,onlineMeeting,onlineMeetingUrl&$top=20`,
+      `/users/${entraOid}/calendarView?startDateTime=${since}&endDateTime=${until}&$select=subject,start,onlineMeeting,onlineMeetingUrl,isOnlineMeeting&$top=20`,
       token
     );
     const calEvents = (calData.value || []).filter(
       e => e.onlineMeeting?.joinUrl || e.onlineMeetingUrl
     );
+    console.log(`[transcripts] ${calData.value?.length ?? 0} calendar events, ${calEvents.length} with join URL`);
 
     const transcripts = [];
 
@@ -176,24 +177,31 @@ async function getMeetingTranscripts(entraOid, lookbackDays) {
       const joinUrl = event.onlineMeeting?.joinUrl || event.onlineMeetingUrl;
       if (!joinUrl) continue;
       try {
-        // Look up the online meeting by join URL to get its ID
-        const meeting = await graphGet(
-          `/users/${entraOid}/onlineMeetings(JoinWebUrl='${encodeURIComponent(joinUrl)}')`,
+        // Use $filter=joinWebUrl eq '...' — more reliable than the key-selector
+        // syntax which can break when the URL contains already-encoded % characters.
+        const filterVal = joinUrl.replace(/'/g, "''");
+        const meetData = await graphGet(
+          `/users/${entraOid}/onlineMeetings?$filter=joinWebUrl eq '${filterVal}'`,
           token
         );
-        if (!meeting?.id) continue;
+        const meetingId = meetData.value?.[0]?.id;
+        if (!meetingId) {
+          console.log(`[transcripts] no meeting found for "${event.subject}"`);
+          continue;
+        }
 
         const tData = await graphGet(
-          `/users/${entraOid}/onlineMeetings/${meeting.id}/transcripts?$top=3`,
+          `/users/${entraOid}/onlineMeetings/${meetingId}/transcripts?$top=3`,
           token
         );
+        console.log(`[transcripts] "${event.subject}": ${tData.value?.length ?? 0} transcript(s)`);
         for (const t of (tData.value || []).slice(0, 2)) {
           try {
             const res = await fetch(
-              `${GRAPH}/users/${entraOid}/onlineMeetings/${meeting.id}/transcripts/${t.id}/content?$format=text/vtt`,
+              `${GRAPH}/users/${entraOid}/onlineMeetings/${meetingId}/transcripts/${t.id}/content?$format=text/vtt`,
               { headers: { Authorization: `Bearer ${token}` } }
             );
-            if (!res.ok) continue;
+            if (!res.ok) { console.log(`[transcripts] content fetch ${res.status} for "${event.subject}"`); continue; }
             const vtt = await res.text();
             const text = vtt
               .split('\n')
@@ -209,9 +217,9 @@ async function getMeetingTranscripts(entraOid, lookbackDays) {
                 content:   text,
               });
             }
-          } catch (_) {}
+          } catch (e) { console.log(`[transcripts] content error for "${event.subject}":`, e.message); }
         }
-      } catch (_) {}
+      } catch (e) { console.log(`[transcripts] meeting lookup error for "${event.subject}":`, e.message); }
     }
     return transcripts;
   } catch (_) {

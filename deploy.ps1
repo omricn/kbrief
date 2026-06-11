@@ -1,8 +1,8 @@
-# deploy.ps1 — KBrief Azure deployment
+# deploy.ps1 - KBrief Azure deployment
 #
 # Usage:
-#   .\deploy.ps1              — build client + deploy
-#   .\deploy.ps1 -SkipBuild   — skip npm build (use existing client/dist)
+#   .\deploy.ps1              - build client + deploy
+#   .\deploy.ps1 -SkipBuild   - skip npm build (use existing client/dist)
 #
 # Always excludes server/node_modules (platform-specific binaries).
 # Azure Oryx will run npm install on the Linux container.
@@ -15,7 +15,7 @@ $ZipPath  = "$Root\deploy.zip"
 $AppName  = 'kbrief'
 $RG       = 'kbrief'
 
-# ── 1. Build client ───────────────────────────────────────────────────────────
+# 1. Build client
 
 if (-not $SkipBuild) {
   Write-Host '[1/3] Building React client...' -ForegroundColor Cyan
@@ -31,11 +31,11 @@ if (-not $SkipBuild) {
   Write-Host '[1/3] Skipping client build (-SkipBuild).' -ForegroundColor Yellow
 }
 
-# ── 2. Create ZIP (no server/node_modules, no local .db files) ───────────────
+# 2. Create ZIP (no server/node_modules, no local .db files)
 
 Write-Host '[2/3] Creating deploy ZIP...' -ForegroundColor Cyan
 
-[System.IO.File]::Delete($ZipPath)
+if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::Open($ZipPath, 'Create')
 
@@ -43,7 +43,7 @@ function Add-Entry($src, $entry) {
   [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $src, $entry) | Out-Null
 }
 
-# server/ — skip node_modules and any local SQLite database
+# server/ - skip node_modules and any local SQLite database
 Get-ChildItem "$Root\server" -Recurse -File |
   Where-Object {
     $_.FullName -notmatch '\\server\\node_modules\\' -and
@@ -68,11 +68,11 @@ $sizeMB = [math]::Round((Get-Item $ZipPath).Length / 1MB, 2)
 Write-Host "      ZIP: $sizeMB MB  (server/node_modules excluded)" -ForegroundColor Green
 
 if ($sizeMB -gt 5) {
-  Write-Host "WARNING: ZIP is $sizeMB MB — server/node_modules may have been included. Aborting." -ForegroundColor Red
+  Write-Host "WARNING: ZIP is $sizeMB MB - server/node_modules may have been included. Aborting." -ForegroundColor Red
   exit 1
 }
 
-# ── 3. Deploy ─────────────────────────────────────────────────────────────────
+# 3. Deploy
 
 Write-Host "[3/3] Deploying to Azure ($AppName)..." -ForegroundColor Cyan
 az webapp deploy --name $AppName --resource-group $RG --src-path $ZipPath --type zip
@@ -80,6 +80,6 @@ az webapp deploy --name $AppName --resource-group $RG --src-path $ZipPath --type
 if ($LASTEXITCODE -eq 0) {
   Write-Host "`nDeployment successful. Visit https://kbrief.kramerav.com" -ForegroundColor Green
 } else {
-  Write-Host "`nDeployment failed — check az output above." -ForegroundColor Red
+  Write-Host "`nDeployment failed - check az output above." -ForegroundColor Red
   exit 1
 }
