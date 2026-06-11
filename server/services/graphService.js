@@ -127,6 +127,19 @@ async function getTeamsChats(entraOid, lookbackDays) {
   const chatsData = await graphGet(`/users/${entraOid}/chats?$top=20`, token);
   const chats = chatsData.value || [];
 
+  // Resolve display names for 1:1 chats so the AI knows who the conversation is with
+  const chatTopicCache = {};
+  async function resolveOneOnOneTopic(chatId) {
+    if (chatTopicCache[chatId]) return chatTopicCache[chatId];
+    try {
+      const members = await graphGet(`/chats/${chatId}/members?$select=displayName,userId`, token);
+      const other = (members.value || []).find(m => m.userId !== entraOid);
+      const name = other?.displayName || 'Direct message';
+      chatTopicCache[chatId] = name;
+      return name;
+    } catch (_) { return 'Direct message'; }
+  }
+
   const messages = [];
   for (const chat of chats.slice(0, 12)) {
     try {
@@ -134,6 +147,15 @@ async function getTeamsChats(entraOid, lookbackDays) {
       const recent = (msgsData.value || []).filter(
         m => m.createdDateTime >= since && m.messageType === 'message'
       );
+      if (!recent.length) continue;
+
+      let chatTopic = chat.topic;
+      if (!chatTopic) {
+        chatTopic = chat.chatType === 'oneOnOne'
+          ? await resolveOneOnOneTopic(chat.id)
+          : 'Group chat';
+      }
+
       for (const m of recent) {
         const body = (m.body?.content || '')
           .replace(/<[^>]+>/g, ' ')
@@ -141,11 +163,11 @@ async function getTeamsChats(entraOid, lookbackDays) {
           .trim();
         if (!body) continue;
         messages.push({
-          chatTopic: chat.topic || (chat.chatType === 'oneOnOne' ? 'Direct message' : 'Group chat'),
-          chatType:  chat.chatType || 'unknown',
-          sender:    m.from?.user?.displayName || 'Unknown',
-          body:      body.substring(0, 300),
-          sent:      m.createdDateTime,
+          chatTopic,
+          chatType: chat.chatType || 'unknown',
+          sender:   m.from?.user?.displayName || 'Unknown',
+          body:     body.substring(0, 300),
+          sent:     m.createdDateTime,
         });
       }
     } catch (_) { /* skip unreadable chats */ }
