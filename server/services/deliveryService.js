@@ -142,30 +142,39 @@ ${statsLine}<p style="margin:0;font-size:12px;color:#aaa">
 
 // ── Teams HTML builder — Teams strips block backgrounds; use border-left cards ─
 
+function renderBlockDark(md) {
+  return renderBlock(md)
+    .replace(/color:#333/g,     'color:#e0e0e0')
+    .replace(/color:#555/g,     'color:#bbb')
+    .replace(/color:#ccc/g,     'color:#555')
+    .replace(/background:#f5f5f5/g, 'background:#2a2a2a')
+    .replace(/border-top:1px solid #ddd/g, 'border-top:1px solid #555');
+}
+
 function buildTeamsHtml(briefText) {
   const { intro, sections } = splitMd(briefText);
   const parts = [];
 
   if (intro.trim()) {
-    parts.push(`<div style="margin-bottom:12px">${renderBlock(intro)}</div>`);
+    parts.push(`<div style="margin-bottom:12px">${renderBlockDark(intro)}</div>`);
   }
 
   for (const { title, body } of sections) {
     parts.push(
-      `<div style="margin:14px 0 4px;padding:8px 12px;background:#f9f5ff;border-left:3px solid #8205B4;border-radius:0 4px 4px 0">` +
-        `<span style="font-size:12px;font-weight:700;color:#8205B4;text-transform:uppercase;letter-spacing:0.7px">${esc(title)}</span>` +
+      `<div style="margin:14px 0 4px;padding:8px 12px;background:rgba(130,5,180,0.25);border-left:3px solid #8205B4;border-radius:0 4px 4px 0">` +
+        `<span style="font-size:12px;font-weight:700;color:#c97ff7;text-transform:uppercase;letter-spacing:0.7px">${esc(title)}</span>` +
       `</div>` +
-      `<div style="padding-left:15px;margin-bottom:6px">${renderBlock(body)}</div>`
+      `<div style="padding-left:15px;margin-bottom:6px">${renderBlockDark(body)}</div>`
     );
   }
 
   parts.push(
-    `<p style="margin-top:14px;font-size:11px;color:#aaa">` +
-      `Sent by KBrief · <a href="https://kbrief.kramerav.com" style="color:#8205B4;text-decoration:none">Manage preferences</a>` +
+    `<p style="margin-top:14px;font-size:11px;color:#888">` +
+      `Sent by KBrief · <a href="https://kbrief.kramerav.com" style="color:#c97ff7;text-decoration:none">Manage preferences</a>` +
     `</p>`
   );
 
-  return `<div style="font-family:'Segoe UI',Arial,sans-serif;font-size:13px;line-height:1.5;color:#2a2a2a">${parts.join('\n')}</div>`;
+  return `<div style="font-family:'Segoe UI',Arial,sans-serif;font-size:13px;line-height:1.5;color:#e0e0e0">${parts.join('\n')}</div>`;
 }
 
 // ── Teams DM delivery ─────────────────────────────────────────────────────────
