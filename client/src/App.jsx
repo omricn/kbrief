@@ -4,6 +4,7 @@ import Home from './pages/Home';
 import Preferences from './pages/Preferences';
 import Admin from './pages/Admin';
 import ThemeToggle from './components/ThemeToggle';
+import BackgroundPattern from './components/BackgroundPattern';
 
 /**
  * App determines auth state by calling GET /api/me (backend session check).
@@ -19,9 +20,8 @@ export default function App() {
   const [loading,     setLoading]     = useState(true);
   const [currentPage, setCurrentPage] = useState(() => {
     const path = window.location.pathname;
-    if (path === '/preferences') return 'preferences';
-    if (path === '/admin')       return 'admin';
-    return 'home';
+    if (path === '/admin') return 'admin';
+    return 'preferences';
   });
 
   // Apply stored theme before first render
@@ -66,7 +66,8 @@ export default function App() {
   if (loading) {
     return (
       <>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
+        <BackgroundPattern />
+        <div style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
           <p style={{ color: 'var(--kramer-neutral)', fontFamily: 'var(--font-body)' }}>Loading…</p>
         </div>
         <ThemeToggle />
@@ -79,6 +80,7 @@ export default function App() {
   if (!user) {
     return (
       <>
+        <BackgroundPattern />
         <Home />
         <ThemeToggle />
       </>
@@ -94,50 +96,14 @@ export default function App() {
 
   return (
     <>
+      <BackgroundPattern />
       <Navbar user={user} currentPage={currentPage} onNavigate={navigate} />
 
-      <main>
-        {currentPage === 'preferences' ? (
-          <Preferences user={user} onNavigate={navigate} />
-        ) : currentPage === 'admin' && user.isAdmin ? (
+      <main style={{ position: 'relative', zIndex: 1 }}>
+        {currentPage === 'admin' && user.isAdmin ? (
           <Admin onNavigate={navigate} />
         ) : (
-          <div style={{ padding: '2rem', maxWidth: '900px', margin: '0 auto' }}>
-
-            {/* Welcome card */}
-            <div className="card">
-              <div className="card-body">
-                <h1 style={{
-                  fontFamily: 'var(--font-heading)',
-                  fontSize:   'var(--fs-title)',
-                  color:      'var(--kramer-neutral)',
-                  margin:     '0 0 0.6rem',
-                }}>
-                  {greeting}, {firstName}
-                </h1>
-                <p style={{ color: 'var(--kramer-neutral)', opacity: 0.8, margin: '0 0 1.25rem' }}>
-                  KBrief delivers your personalized AI-powered Microsoft 365 briefing straight to your inbox and Teams.
-                </p>
-                <button
-                  className="btn btn-primary"
-                  onClick={() => navigate('preferences')}
-                >
-                  Go to My Preferences →
-                </button>
-              </div>
-            </div>
-
-            {/* Recent briefs placeholder */}
-            <div className="card">
-              <div className="card-header">Recent Briefs</div>
-              <div className="card-body">
-                <p style={{ color: 'var(--kramer-neutral)', opacity: 0.65, margin: 0 }}>
-                  Your delivered briefs will appear here. Head to Preferences to configure your schedule and generate a brief on demand.
-                </p>
-              </div>
-            </div>
-
-          </div>
+          <Preferences user={user} greeting={greeting} firstName={firstName} onNavigate={navigate} />
         )}
       </main>
 

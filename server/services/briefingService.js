@@ -7,12 +7,12 @@ const graph = require('./graphService');
 const COMPLEXITY = [
   {
     label:     'Short & Direct',
-    maxTokens: 900,
+    maxTokens: 1500,
     instruction: 'Be extremely concise. Surface only the 3–5 highest-priority items. One sentence per item maximum. Skip anything routine or low-urgency.',
   },
   {
     label:     'Concise',
-    maxTokens: 2200,
+    maxTokens: 3500,
     instruction: `Think like a smart executive assistant who has read all the data. Write a brief that drives action — not a catalogue of what arrived.
 
 ACTION ITEMS: Identify what specifically needs to be done. If multiple emails are part of the same topic or thread, combine them into ONE action item — do not list the same situation as several separate points. Infer implicit tasks (if a chain of emails shows someone is waiting for your response, that is one action item). If an action item relates to an upcoming meeting, call it out explicitly ("Before your 1:1 with X at HH:MM..."). Aim for 3–6 prioritised action items.
@@ -25,12 +25,12 @@ Be selective. Skip routine notifications, automated messages, and low-urgency FY
   },
   {
     label:     'Detailed',
-    maxTokens: 2800,
+    maxTokens: 5000,
     instruction: 'Think like a senior executive assistant. Analyse important email threads in depth, synthesise related emails into coherent action items (never list the same thread as multiple items), write thorough meeting prep notes (agenda, attendees, relevant email context, what to prepare), and flag anything needing follow-up. Be analytical, not just descriptive.',
   },
   {
     label:     'In-Depth',
-    maxTokens: 4000,
+    maxTokens: 7000,
     instruction: 'Be comprehensive and analytical. Synthesise all significant email threads into clear action items and themes, write detailed meeting briefs with full prep context drawn from related emails, identify patterns and trends across communications, and surface items that might be easy to overlook. Connect the dots across conversations.',
   },
 ];
@@ -42,6 +42,23 @@ function fmt(iso) {
     dateStyle: 'short',
     timeStyle: 'short',
   });
+}
+
+function buildOrgBlock(org) {
+  if (!org) return '';
+  const lines = [];
+  if (org.manager) {
+    lines.push(`Manager: ${org.manager.name}${org.manager.title ? ` (${org.manager.title})` : ''}${org.manager.email ? ` <${org.manager.email}>` : ''}`);
+  }
+  if (org.directReports.length) {
+    const names = org.directReports
+      .map(r => `${r.name}${r.title ? ` (${r.title})` : ''}${r.email ? ` <${r.email}>` : ''}`)
+      .join('\n  - ');
+    lines.push(`Direct reports:\n  - ${names}`);
+  }
+  return lines.length
+    ? `\n## ORG CONTEXT — use this to identify and prioritise communications from key people\n${lines.join('\n')}\n`
+    : '';
 }
 
 function buildPrompt(user, prefs, data) {
@@ -102,7 +119,12 @@ function buildPrompt(user, prefs, data) {
   }
 
   if (data.calendar.length) {
-    const lines = data.calendar.map(e => {
+    // Cap to events from 2 days ago onward (max 60) — distant past meetings waste tokens
+    const twoDaysAgo = Date.now() - 2 * 86400000;
+    const calEvents  = data.calendar
+      .filter(e => !e.start || new Date(e.start).getTime() >= twoDaysAgo)
+      .slice(0, 60);
+    const lines = calEvents.map(e => {
       const when = e.isAllDay
         ? `${fmt(e.start).split(',')[0]} (all day)`
         : `${fmt(e.start)} → ${fmt(e.end)}`;
@@ -111,12 +133,12 @@ function buildPrompt(user, prefs, data) {
       const desc  = e.preview ? `\n  Description: ${e.preview}` : '';
       return `- ${when}: "${e.subject}"${with_}${loc}${desc}`;
     }).join('\n');
-    sections.push(`### CALENDAR — ${data.calendar.length} events\n${lines}`);
+    sections.push(`### CALENDAR — ${calEvents.length} events\n${lines}`);
   }
 
   if (data.chats.length) {
     const lines = data.chats.slice(0, 30).map(m =>
-      `- [${fmt(m.sent)}] ${m.chatTopic} — ${m.sender}: ${m.body}`
+      `- [${fmt(m.sent)}] ${m.chatTopic} — from ${m.from}${m.to ? ` to ${m.to}` : ''}: ${m.body}`
     ).join('\n');
     sections.push(`### TEAMS CHATS — ${data.chats.length} messages\n${lines}`);
   }
@@ -129,6 +151,7 @@ function buildPrompt(user, prefs, data) {
   }
 
   const dataBlock   = sections.length ? sections.join('\n\n') : 'No data available for the selected sources and time range.';
+  const orgBlock    = buildOrgBlock(data.org);
   const customBlock = prefs.customInstructions
     ? `\n## CUSTOM INSTRUCTIONS\n${prefs.customInstructions}`
     : '';
@@ -136,7 +159,7 @@ function buildPrompt(user, prefs, data) {
   return `You are KBrief, an AI assistant generating personalized daily briefings for KramerAV employees.
 
 Today is ${today}. This briefing is for ${user.display_name || user.email}.
-
+${orgBlock}
 ## EMAIL FOLDER LABELS
 Each email is tagged: [Inbox] = top-level inbox, [Inbox/FolderName] = inbox subfolder, [Sent Items] = sent mail, [other folder] = other.
 Subfolder filtering has already been applied server-side per the user's settings. Only include emails shown in the DATA section. If an EXCLUDED SUBFOLDERS block appears, mention it briefly at the very end as a single note line.
@@ -150,18 +173,22 @@ Generate a personal briefing for ${firstName}.
 
 ${level.instruction}
 
-Use markdown. Include only sections where there is relevant data:
+Use markdown. Include only sections where there is relevant data. Write them IN THIS ORDER:
 - Start with exactly this as an H1 heading: # ${timeGreeting}, ${firstName}
 - **Action Items** — synthesised tasks and replies needed; group related emails into single items; connect to meetings where relevant
 - **Email Highlights** — important informational items only; skip anything already covered in Action Items
-- **Today's Schedule & Upcoming Meetings** — always show today's meetings plus all upcoming meetings within the briefing window; include a focused prep note per meeting
+- **Today's Schedule** — today's meetings only; include a focused prep note per meeting drawn from emails, descriptions, and attendee history
+- **Meeting Insights** — if transcript data is present, summarise key decisions, action items, and discussion points from each transcript
+- **Upcoming This Week** — meetings beyond today within the briefing window; one prep note per meeting where relevant
 - **Team Conversations** — if Teams chat data is present
-- **Meeting Insights** — if transcript data is present
 
 Critical rules:
 - Never describe the same email thread as multiple separate items — synthesise into one
 - If preparing for a meeting requires an action from email, say so in Action Items
-- Be factual. Do not invent information not present in the data`;
+- Emails and messages from the user's manager or direct reports should be treated as higher priority — flag them clearly when relevant
+- When a known person from the ORG CONTEXT appears in the data, use their name and role naturally (e.g. "your manager Sarah" or "your report John")
+- Be factual. Do not invent information not present in the data
+- **If transcript data is present, the Meeting Insights section is mandatory and must always be written in full** — do not skip, abbreviate, or omit it regardless of brief length or complexity level`;
 }
 
 async function generateBrief(userId, entraOid, prefs) {
@@ -171,12 +198,13 @@ async function generateBrief(userId, entraOid, prefs) {
     ? prefs.dataScope
     : (prefs.dataScope || 'mailbox,calendar,teams,transcripts').split(',');
 
-  // Fetch all requested data sources in parallel
-  const [emailsR, calendarR, chatsR, transcriptsR] = await Promise.allSettled([
+  // Fetch all requested data sources in parallel — org context always fetched
+  const [emailsR, calendarR, chatsR, transcriptsR, orgR] = await Promise.allSettled([
     scope.includes('mailbox')     ? graph.getEmails(entraOid, prefs.lookbackDays)             : Promise.resolve([]),
     scope.includes('calendar')    ? graph.getCalendarEvents(entraOid, prefs.lookbackDays)     : Promise.resolve([]),
     scope.includes('teams')       ? graph.getTeamsChats(entraOid, prefs.lookbackDays)         : Promise.resolve([]),
     scope.includes('transcripts') ? graph.getMeetingTranscripts(entraOid, prefs.lookbackDays) : Promise.resolve([]),
+    graph.getOrgContext(entraOid),
   ]);
 
   const fetchErrors = {};
@@ -184,20 +212,26 @@ async function generateBrief(userId, entraOid, prefs) {
   if (calendarR.status    === 'rejected') { fetchErrors.calendar    = calendarR.reason?.message;    console.error('[brief] calendar:',    calendarR.reason?.message); }
   if (chatsR.status       === 'rejected') { fetchErrors.chats       = chatsR.reason?.message;       console.error('[brief] chats:',       chatsR.reason?.message); }
   if (transcriptsR.status === 'rejected') { fetchErrors.transcripts = transcriptsR.reason?.message; console.error('[brief] transcripts:', transcriptsR.reason?.message); }
+  if (orgR.status         === 'rejected') { console.error('[brief] org:', orgR.reason?.message); }
 
   const data = {
     emails:      emailsR.status      === 'fulfilled' ? emailsR.value      : [],
     calendar:    calendarR.status    === 'fulfilled' ? calendarR.value    : [],
     chats:       chatsR.status       === 'fulfilled' ? chatsR.value       : [],
     transcripts: transcriptsR.status === 'fulfilled' ? transcriptsR.value : [],
+    org:         orgR.status         === 'fulfilled' ? orgR.value         : null,
   };
 
   const userRow = db.prepare('SELECT email, display_name FROM users WHERE id = ?').get(userId);
   const prompt  = buildPrompt(userRow, prefs, data);
 
+  // Guarantee space for all transcripts regardless of complexity preference.
+  // Each transcript gets an additional 700-token budget above the base level.
+  const maxTokens = level.maxTokens + data.transcripts.length * 700;
+
   const response = await client.messages.create({
     model:      'claude-sonnet-4-6',
-    max_tokens: level.maxTokens,
+    max_tokens: maxTokens,
     messages:   [{ role: 'user', content: prompt }],
   });
 

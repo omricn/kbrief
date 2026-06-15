@@ -8,6 +8,8 @@ import kramerLogo from '../assets/kramer_logo.png';
  */
 export default function Home() {
   const containerStyle = {
+    position:       'relative',
+    zIndex:         1,
     display:        'flex',
     flexDirection:  'column',
     alignItems:     'center',
@@ -66,6 +68,11 @@ export default function Home() {
     <div style={containerStyle}>
       <div style={cardStyle}>
         <img src={kramerLogo} alt="Kramer" style={logoStyle} />
+        <img
+          src="/favicon.svg"
+          alt="KBrief"
+          style={{ width: '72px', height: '72px', borderRadius: '16px', marginBottom: '1rem' }}
+        />
         <h1 style={titleStyle}>KBrief</h1>
         <p style={subtitleStyle}>Your personal briefing partner</p>
         {/* Navigates to Express /auth/login route — proxied by Vite in dev */}

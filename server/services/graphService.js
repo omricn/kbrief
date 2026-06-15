@@ -99,8 +99,20 @@ async function getCalendarEvents(entraOid, lookbackDays) {
   const start = new Date(Date.now() - lookbackDays * 86400000).toISOString();
   const end   = new Date(Date.now() + 7 * 86400000).toISOString(); // include 7 days ahead
   const select = 'subject,start,end,organizer,attendees,location,isAllDay,bodyPreview,isCancelled';
-  const path = `/users/${entraOid}/calendarView?startDateTime=${start}&endDateTime=${end}&$select=${select}&$top=50&$orderby=start/dateTime`;
-  const data = await graphGet(path, token);
+
+  // Paginate calendarView — $top=50 silently truncates busy calendars.
+  // $orderby is intentionally omitted: Graph calendarView returns events in
+  // start order by default, and some tenants reject the parameter with a 400.
+  const PAGE_SIZE = 100;
+  let allEvents = [];
+  let nextUrl = `/users/${entraOid}/calendarView?startDateTime=${start}&endDateTime=${end}&$select=${select}&$top=${PAGE_SIZE}`;
+  for (let page = 0; page < 5 && nextUrl; page++) {
+    const pageData = await graphGet(nextUrl, token);
+    allEvents = allEvents.concat(pageData.value || []);
+    nextUrl = pageData['@odata.nextLink'] || null;
+  }
+  const data = { value: allEvents };
+
   return (data.value || [])
     .filter(e => !e.isCancelled)
     .map(e => ({
@@ -157,15 +169,25 @@ async function getTeamsChats(entraOid, lookbackDays) {
       }
 
       for (const m of recent) {
+        // Skip bot/application messages (e.g. KBrief delivery notifications)
+        if (!m.from?.user) continue;
+
         const body = (m.body?.content || '')
           .replace(/<[^>]+>/g, ' ')
           .replace(/\s+/g, ' ')
           .trim();
         if (!body) continue;
+
+        const isMe = m.from.user.id === entraOid;
+        const sender = isMe ? 'Me' : (m.from.user.displayName || 'Unknown');
+        // For 1:1 chats, set recipient to the other person; for group chats use the topic
+        const to = chat.chatType === 'oneOnOne' ? chatTopic : null;
+
         messages.push({
-          chatTopic,
           chatType: chat.chatType || 'unknown',
-          sender:   m.from?.user?.displayName || 'Unknown',
+          chatTopic,
+          from:     sender,
+          to,
           body:     body.substring(0, 300),
           sent:     m.createdDateTime,
         });
@@ -183,52 +205,106 @@ async function getMeetingTranscripts(entraOid, lookbackDays) {
   const until = new Date(Date.now() + 86400000).toISOString(); // include today
 
   try {
-    // Use calendarView so we catch meetings the user attended (not just organized)
-    const calData = await graphGet(
-      `/users/${entraOid}/calendarView?startDateTime=${since}&endDateTime=${until}&$select=subject,start,onlineMeeting,onlineMeetingUrl,isOnlineMeeting&$top=20`,
-      token
-    );
-    const calEvents = (calData.value || []).filter(
-      e => e.onlineMeeting?.joinUrl || e.onlineMeetingUrl
-    );
-    console.log(`[transcripts] ${calData.value?.length ?? 0} calendar events, ${calEvents.length} with join URL`);
+    // Use calendarView so we catch meetings the user attended (not just organized).
+    // Paginate — $top=20 silently truncates a 2-week window with many meetings.
+    const CAL_SELECT = 'subject,start,organizer,onlineMeeting,onlineMeetingUrl,isOnlineMeeting';
+    let allCalEvents = [];
+    let nextCalUrl = `/users/${entraOid}/calendarView?startDateTime=${since}&endDateTime=${until}&$select=${CAL_SELECT}&$top=100`;
+    for (let p = 0; p < 5 && nextCalUrl; p++) {
+      const pageData = await graphGet(nextCalUrl, token);
+      allCalEvents = allCalEvents.concat(pageData.value || []);
+      nextCalUrl = pageData['@odata.nextLink'] || null;
+    }
+
+    // Log which online meetings are missing a joinUrl so we can diagnose exclusions
+    const noJoinUrl = allCalEvents.filter(e => !e.onlineMeeting?.joinUrl && !e.onlineMeetingUrl && e.isOnlineMeeting);
+    if (noJoinUrl.length) {
+      console.log(`[transcripts] ${noJoinUrl.length} isOnlineMeeting events with NO joinUrl:`,
+        noJoinUrl.map(e => `"${e.subject}" (${e.start?.dateTime})`).join(', '));
+    }
+
+    // Keep only online meetings, then sort most-recent first so we
+    // prioritise newer meetings where transcripts are most likely to exist.
+    const calEvents = allCalEvents
+      .filter(e => e.onlineMeeting?.joinUrl || e.onlineMeetingUrl)
+      .sort((a, b) => new Date(b.start?.dateTime || 0) - new Date(a.start?.dateTime || 0));
+
+    console.log(`[transcripts] ${allCalEvents.length} calendar events, ${calEvents.length} with join URL, checking top ${Math.min(calEvents.length, 20)}`);
 
     const transcripts = [];
 
-    for (const event of calEvents.slice(0, 10)) {
+    // Look up meeting ID via joinWebUrl — try the briefed user first, then the organizer
+    // (Graph only resolves this for the meeting organizer, so attendees must use the organizer's context)
+    async function resolveMeetingId(joinUrl, organizerEmail) {
+      const filterVal = joinUrl.replace(/'/g, "''");
+      const candidates = [entraOid];
+
+      // Teams join URLs embed the organizer's OID in the context param:
+      // ?context={"Tid":"...","Oid":"<organizer-oid>"}
+      // Use this OID (more reliable than the calendar email field).
+      let organizerOid = null;
+      try {
+        const m = joinUrl.match(/[?&]context=([^&]+)/i);
+        if (m) {
+          const ctx = JSON.parse(decodeURIComponent(m[1]));
+          if (ctx.Oid && ctx.Oid !== entraOid) organizerOid = ctx.Oid;
+        }
+      } catch (_) {}
+
+      if (organizerOid) {
+        candidates.push(organizerOid);
+      } else if (organizerEmail && organizerEmail !== entraOid) {
+        candidates.push(organizerEmail);
+      }
+
+      for (const userId of candidates) {
+        try {
+          const meetData = await graphGet(
+            `/users/${userId}/onlineMeetings?$filter=joinWebUrl eq '${filterVal}'`,
+            token
+          );
+          const id = meetData.value?.[0]?.id;
+          if (id) return { meetingId: id, resolvedUserId: userId };
+          console.log(`[transcripts] resolveMeeting empty result for userId=${userId}`);
+        } catch (err) {
+          console.log(`[transcripts] resolveMeeting error for userId=${userId}: ${err.message}`);
+        }
+      }
+      return null;
+    }
+
+    for (const event of calEvents.slice(0, 20)) {
       const joinUrl = event.onlineMeeting?.joinUrl || event.onlineMeetingUrl;
       if (!joinUrl) continue;
+      const organizerEmail = event.organizer?.emailAddress?.address;
       try {
-        // Use $filter=joinWebUrl eq '...' — more reliable than the key-selector
-        // syntax which can break when the URL contains already-encoded % characters.
-        const filterVal = joinUrl.replace(/'/g, "''");
-        const meetData = await graphGet(
-          `/users/${entraOid}/onlineMeetings?$filter=joinWebUrl eq '${filterVal}'`,
-          token
-        );
-        const meetingId = meetData.value?.[0]?.id;
-        if (!meetingId) {
+        const resolved = await resolveMeetingId(joinUrl, organizerEmail);
+        if (!resolved) {
           console.log(`[transcripts] no meeting found for "${event.subject}"`);
           continue;
         }
+        const { meetingId, resolvedUserId } = resolved;
+        console.log(`[transcripts] resolved "${event.subject}" via ${resolvedUserId === entraOid ? 'self' : organizerEmail}`);
 
         const tData = await graphGet(
-          `/users/${entraOid}/onlineMeetings/${meetingId}/transcripts?$top=10`,
+          `/users/${resolvedUserId}/onlineMeetings/${meetingId}/transcripts?$top=10`,
           token
         );
         // For recurring meetings the same joinUrl covers all occurrences, so filter
-        // transcripts to only those created within 24h after this specific event's start.
+        // transcripts to only those created within 48h after this specific event's start.
         const eventStart = event.start?.dateTime ? new Date(event.start.dateTime).getTime() : null;
         const relevantTranscripts = (tData.value || []).filter(t => {
           if (!eventStart || !t.createdDateTime) return true;
           const created = new Date(t.createdDateTime).getTime();
           return created >= eventStart && created <= eventStart + 2 * 86400000;
         });
-        console.log(`[transcripts] "${event.subject}": ${tData.value?.length ?? 0} total, ${relevantTranscripts.length} for this occurrence`);
+        console.log(`[transcripts] "${event.subject}": ${tData.value?.length ?? 0} total transcripts, ` +
+          `${relevantTranscripts.length} pass 48h filter (eventStart=${event.start?.dateTime}, ` +
+          `transcriptTimes=${(tData.value || []).map(t => t.createdDateTime).join(', ') || 'none'})`);
         for (const t of relevantTranscripts.slice(0, 2)) {
           try {
             const res = await fetch(
-              `${GRAPH}/users/${entraOid}/onlineMeetings/${meetingId}/transcripts/${t.id}/content?$format=text/vtt`,
+              `${GRAPH}/users/${resolvedUserId}/onlineMeetings/${meetingId}/transcripts/${t.id}/content?$format=text/vtt`,
               { headers: { Authorization: `Bearer ${token}` } }
             );
             if (!res.ok) { console.log(`[transcripts] content fetch ${res.status} for "${event.subject}"`); continue; }
@@ -257,6 +333,34 @@ async function getMeetingTranscripts(entraOid, lookbackDays) {
   }
 }
 
+// ── Org hierarchy ─────────────────────────────────────────────────────────────
+
+async function getOrgContext(entraOid) {
+  const token  = await getAppToken();
+  const select = 'id,displayName,jobTitle,mail';
+
+  const [managerRes, reportsRes] = await Promise.allSettled([
+    graphGet(`/users/${entraOid}/manager?$select=${select}`, token),
+    graphGet(`/users/${entraOid}/directReports?$select=${select}`, token),
+  ]);
+
+  const manager = managerRes.status === 'fulfilled' ? {
+    name:  managerRes.value.displayName || '',
+    title: managerRes.value.jobTitle    || '',
+    email: managerRes.value.mail        || '',
+  } : null;
+
+  const directReports = reportsRes.status === 'fulfilled'
+    ? (reportsRes.value.value || []).map(r => ({
+        name:  r.displayName || '',
+        title: r.jobTitle    || '',
+        email: r.mail        || '',
+      }))
+    : [];
+
+  return { manager, directReports };
+}
+
 async function graphPost(path, token, body, timeoutMs = 30000) {
   const url = path.startsWith('http') ? path : `${GRAPH}${path}`;
   const controller = new AbortController();
@@ -282,4 +386,4 @@ async function graphPost(path, token, body, timeoutMs = 30000) {
   }
 }
 
-module.exports = { getEmails, getCalendarEvents, getTeamsChats, getMeetingTranscripts, getAppToken, graphGet, graphPost };
+module.exports = { getEmails, getCalendarEvents, getTeamsChats, getMeetingTranscripts, getOrgContext, getAppToken, graphGet, graphPost };

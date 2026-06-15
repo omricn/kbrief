@@ -33,7 +33,7 @@ const DATA_SOURCE_OPTIONS = [
   { key: 'transcripts', label: 'Meeting Transcripts',  sub: null },
 ];
 
-export default function Preferences({ user, onNavigate }) {
+export default function Preferences({ user, greeting, firstName, onNavigate }) {
   const [prefs,          setPrefs]          = useState(null);
   const [saving,         setSaving]         = useState(false);
   const [saveResult,     setSaveResult]     = useState(null);   // null | 'success' | 'error'
@@ -223,24 +223,11 @@ export default function Preferences({ user, onNavigate }) {
 
       {/* Page header */}
       <div style={{ marginBottom: '1.75rem' }}>
-        <button
-          onClick={() => onNavigate('home')}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: 'var(--kramer-mint)',
-            fontFamily: 'var(--font-body)',
-            fontSize: 'var(--fs-body)',
-            cursor: 'pointer',
-            padding: 0,
-            marginBottom: '0.5rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.3rem',
-          }}
-        >
-          ← Back
-        </button>
+        {greeting && firstName && (
+          <p style={{ fontFamily: 'var(--font-body)', fontSize: '15px', color: 'var(--kramer-neutral)', opacity: 0.6, margin: '0 0 0.25rem' }}>
+            {greeting}, {firstName}
+          </p>
+        )}
         <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-title)', margin: 0, color: 'var(--kramer-neutral)' }}>
           My Preferences
         </h1>
@@ -516,16 +503,15 @@ export default function Preferences({ user, onNavigate }) {
             ) : 'Save Preferences'}
           </button>
 
-          {user.isAdmin && (
-            <button
-              type="button"
-              className="btn btn-success"
-              disabled={generating}
-              onClick={handleGenerateBrief}
-            >
-              {generating ? 'Generating…' : 'Generate Brief Now'}
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-success"
+            disabled={generating}
+            onClick={handleGenerateBrief}
+            style={{ backgroundColor: '#69FFC3', color: '#0d0d0d', border: 'none', opacity: generating ? 0.6 : 1 }}
+          >
+            {generating ? 'Generating…' : 'Generate Brief Now'}
+          </button>
 
           {saveResult === 'success' && (
             <div className="alert alert-success" style={{ margin: 0 }}>
