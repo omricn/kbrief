@@ -2,7 +2,6 @@
 
 const Anthropic = require('@anthropic-ai/sdk');
 const db = require('../db');
-const { adapter } = require('../routes/botMessages');
 const graph = require('./graphService');
 
 // History sliding window: last 10 rows (5 user + 5 assistant exchanges)
@@ -69,7 +68,7 @@ async function classifyAndFetch(userText, entraOid) {
  */
 function buildConversationalSystem(briefText, freshData) {
   return `You are KBrief, an AI assistant for KramerAV employees.
-The user received this daily brief earlier today. Use it as context for all answers.
+The user received this brief most recently. Use it as context for all answers.
 
 --- BRIEF ---
 ${briefText}
@@ -103,11 +102,11 @@ Guidelines:
  * errors here as unhandled rejections would crash the process.
  *
  * @param {TurnContext} context - Bot Framework turn context
- * @param {BotFrameworkAdapter} _adapter - Adapter (unused; module-level adapter used instead)
+ * @param {BotFrameworkAdapter} botAdapter - Adapter passed from botMessages.js router
  * @param {ConversationReference} ref - Conversation reference for proactive reply
  * @param {string} aadObjectId - User's AAD Object ID (from activity.from.aadObjectId)
  */
-async function handleUserMessage(context, _adapter, ref, aadObjectId) {
+async function handleUserMessage(context, botAdapter, ref, aadObjectId) {
   const userText = (context.activity.text || '').trim();
   if (!userText) return;
 
@@ -124,7 +123,14 @@ async function handleUserMessage(context, _adapter, ref, aadObjectId) {
       'SELECT * FROM conversations WHERE user_id = ? AND closed_at IS NULL ORDER BY opened_at DESC LIMIT 1'
     ).get(user.id);
     if (!conv) {
-      console.log(`[conv] no active conversation for user ${user.id}`);
+      console.log(`[conv] no active conversation for user ${user.id} — sending fallback`);
+      await botAdapter.continueConversation(ref, async (ctx) => {
+        await ctx.sendActivity(
+          "You don't have an active brief session yet. " +
+          'Your reply window opens automatically after your next KBrief is delivered. ' +
+          'You can also trigger one now from the KBrief portal.'
+        );
+      });
       return;
     }
 
@@ -179,8 +185,8 @@ async function handleUserMessage(context, _adapter, ref, aadObjectId) {
       'INSERT INTO token_usage (user_id, run_at, input_tokens, output_tokens) VALUES (?, CURRENT_TIMESTAMP, ?, ?)'
     ).run(user.id, inputTokens, outputTokens);
 
-    // Step 9: Deliver reply via proactive message (adapter already initialized at module load)
-    await adapter.continueConversation(ref, async (ctx) => {
+    // Step 9: Deliver reply via proactive message
+    await botAdapter.continueConversation(ref, async (ctx) => {
       await ctx.sendActivity(replyText);
     });
 
