@@ -354,4 +354,4 @@ async function sendEmail(userEmail, displayName, briefText, stats) {
   });
 }
 
-module.exports = { sendTeamsDM, sendEmail };
+module.exports = { sendTeamsDM, sendEmail, getBotFrameworkToken };

@@ -3,6 +3,7 @@
 const Anthropic = require('@anthropic-ai/sdk');
 const db = require('../db');
 const graph = require('./graphService');
+const { getBotFrameworkToken } = require('./deliveryService');
 
 // History sliding window: last 10 rows (5 user + 5 assistant exchanges)
 const HISTORY_WINDOW = 10;
@@ -15,6 +16,28 @@ const CONV_MAX_TOKENS = 800;
 
 // Single Anthropic client instance — created at module load, not per-request
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+/**
+ * Send a plain-text reply to a Teams bot conversation using the Bot Framework REST API directly.
+ * Uses getBotFrameworkToken() (same as sendTeamsDM) — avoids adapter.continueConversation auth issues.
+ */
+async function sendBotReply(ref, text) {
+  const serviceUrl = ref.serviceUrl.endsWith('/') ? ref.serviceUrl : ref.serviceUrl + '/';
+  const conversationId = ref.conversation.id;
+  const token = await getBotFrameworkToken();
+  const res = await fetch(
+    `${serviceUrl}v3/conversations/${encodeURIComponent(conversationId)}/activities`,
+    {
+      method:  'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'message', text }),
+    }
+  );
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Bot Framework reply ${res.status}: ${body.substring(0, 200)}`);
+  }
+}
 
 /**
  * Classify user intent and fetch relevant fresh M365 data if needed.
@@ -124,13 +147,11 @@ async function handleUserMessage(context, botAdapter, ref, aadObjectId) {
     ).get(user.id);
     if (!conv) {
       console.log(`[conv] no active conversation for user ${user.id} — sending fallback`);
-      await botAdapter.continueConversation(ref, async (ctx) => {
-        await ctx.sendActivity(
-          "You don't have an active brief session yet. " +
-          'Your reply window opens automatically after your next KBrief is delivered. ' +
-          'You can also trigger one now from the KBrief portal.'
-        );
-      });
+      await sendBotReply(ref,
+        "You don't have an active brief session yet. " +
+        'Your reply window opens automatically after your next KBrief is delivered. ' +
+        'You can also trigger one now from the KBrief portal.'
+      );
       return;
     }
 
@@ -185,18 +206,13 @@ async function handleUserMessage(context, botAdapter, ref, aadObjectId) {
       'INSERT INTO token_usage (user_id, run_at, input_tokens, output_tokens) VALUES (?, CURRENT_TIMESTAMP, ?, ?)'
     ).run(user.id, inputTokens, outputTokens);
 
-    // Step 9: Deliver reply via proactive message
-    await botAdapter.continueConversation(ref, async (ctx) => {
-      await ctx.sendActivity(replyText);
-    });
+    // Step 9: Deliver reply via direct Bot Framework REST API (same auth as sendTeamsDM)
+    await sendBotReply(ref, replyText);
 
   } catch (err) {
     console.error('[conv] handleUserMessage error:', err.message, err.stack?.split('\n')[1]);
-    // Try to notify the user so silence doesn't mask the error
     try {
-      await botAdapter.continueConversation(ref, async (ctx) => {
-        await ctx.sendActivity(`[debug] Bot error: ${err.message}`);
-      });
+      await sendBotReply(ref, `[debug] Bot error: ${err.message}`);
     } catch (replyErr) {
       console.error('[conv] error fallback also failed:', replyErr.message);
     }
