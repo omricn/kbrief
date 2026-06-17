@@ -18,6 +18,7 @@
 | 4 | Delivery & Scheduler | Briefings delivered on schedule via Teams/email; failures logged | DLVR-01–03, SCHED-01–03, LOGS-01, LOGS-03 | Pending |
 | 5 | Portal Polish & On-Demand | User portal complete with on-demand runs and delivery history | ODEM-01–03, LOGS-02 | Pending |
 | 6 | Admin Panel & Cost Tracking | IT admin has full visibility, control, and cost reporting | ADMN-01–06, APIM-01–02 | Pending |
+| 7 | Conversational Teams Bot | Users can reply to their brief for a context-aware multi-turn conversation | CONV-01–05 | Pending |
 
 ---
 
@@ -208,6 +209,48 @@ Plans:
 **UI hint**: yes
 
 **Depends on:** Phase 5
+
+---
+
+---
+
+## Phase 7: Conversational Teams Bot
+
+**Goal:** Enrolled users can reply to their KBrief Teams DM to have a multi-turn, context-aware conversation with the bot, powered by Claude with access to live M365 data.
+
+**Requirements:** CONV-01, CONV-02, CONV-03, CONV-04, CONV-05
+
+**Plans:** 5 plans
+
+Plans:
+- [ ] 07-01-PLAN.md — SQLite schema (conversations + conversation_messages tables) + botbuilder install
+- [ ] 07-02-PLAN.md — botMessages.js rewrite: BotFrameworkAdapter with JWT validation and message dispatch
+- [ ] 07-03-PLAN.md — conversationService.js: user lookup, Claude call with brief context, reply, message persistence
+- [ ] 07-04-PLAN.md — deliveryService.js: open/close conversation rows on Teams DM brief send
+- [ ] 07-05-PLAN.md — M365 intent classification, fresh data fetch, and Azure Bot Service endpoint verification
+
+**Tasks:**
+1. Add `POST /api/messages` Express route with Bot Framework adapter for incoming activities
+2. Create `conversations` table in SQLite: `id`, `user_id`, `teams_conversation_id`, `teams_conversation_ref` (JSON), `brief_text`, `opened_at`, `last_active_at`, `closed_at`
+3. Create `conversation_messages` table: `id`, `conversation_id`, `role` (user/assistant), `content`, `sent_at`
+4. When a brief is sent via Teams: open (or replace) a conversation row, store the Teams conversation reference and full brief text
+5. Build conversation handler: receive activity → look up user by `aadObjectId` → load conversation + message history → call Claude with conversational prompt → reply via Teams → persist messages
+6. Build conversational Claude prompt (distinct from `buildPrompt`): includes brief as context, conversation history, live M365 fetch if needed
+7. Implement M365 mid-conversation fetch: route user questions requiring fresh data to graphService
+8. Conversation lifecycle: close current conversation and open new one when next brief is sent
+9. Register `POST /api/messages` as the Bot Framework messaging endpoint in Azure Bot Service
+
+**Success Criteria:**
+1. User sends a message to the KBrief bot in Teams and receives a coherent, context-aware reply
+2. Bot references content from the user's most recent brief in its replies
+3. Bot can answer questions requiring fresh M365 data (e.g., "what emails came in since my brief?")
+4. Sending a new brief automatically closes the old conversation and opens a new one
+5. Multi-turn conversation works: bot remembers what was said earlier in the same session
+6. No conversation data persists after the conversation is closed
+
+**UI hint**: no
+
+**Depends on:** Phase 4
 
 ---
 
