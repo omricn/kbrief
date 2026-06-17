@@ -11,13 +11,7 @@ const adapter = new BotFrameworkAdapter({
   appPassword: process.env.AZURE_CLIENT_SECRET,
 });
 
-// conversationService is wired in Plan 07-03; stub until then
-let handleUserMessage;
-try {
-  handleUserMessage = require('../services/conversationService').handleUserMessage;
-} catch (_) {
-  handleUserMessage = async () => console.log('[bot] conversationService not yet wired');
-}
+const { handleUserMessage } = require('../services/conversationService');
 
 // POST /api/messages — Bot Framework messaging endpoint
 // Teams POSTs an Activity JSON payload here for every user message and lifecycle event.
