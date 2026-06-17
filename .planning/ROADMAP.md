@@ -224,18 +224,18 @@ Plans:
 
 Plans:
 - [x] 07-01-PLAN.md — SQLite schema (conversations + conversation_messages tables) + botbuilder install (2026-06-17)
-- [ ] 07-02-PLAN.md — botMessages.js rewrite: BotFrameworkAdapter with JWT validation and message dispatch
-- [ ] 07-03-PLAN.md — conversationService.js: user lookup, Claude call with brief context, reply, message persistence
-- [ ] 07-04-PLAN.md — deliveryService.js: open/close conversation rows on Teams DM brief send
+- [x] 07-02-PLAN.md — botMessages.js rewrite: BotFrameworkAdapter with JWT validation and message dispatch (2026-06-17)
+- [x] 07-03-PLAN.md — conversationService.js: user lookup, Claude call with brief context, reply, message persistence (2026-06-17)
+- [x] 07-04-PLAN.md — deliveryService.js: open/close conversation rows on Teams DM brief send (2026-06-17)
 - [ ] 07-05-PLAN.md — M365 intent classification, fresh data fetch, and Azure Bot Service endpoint verification
 
 **Plans:** 5 plans
 
 Plans:
 - [x] 07-01-PLAN.md — SQLite schema (conversations + conversation_messages) + botbuilder install + jest test stubs (Wave 1) (2026-06-17)
-- [ ] 07-02-PLAN.md — BotFrameworkAdapter: replace botMessages.js with JWT-validated adapter + setImmediate dispatch (Wave 2)
-- [ ] 07-03-PLAN.md — conversationService: Claude call with brief context, history window, reply, message persistence (Wave 3)
-- [ ] 07-04-PLAN.md — deliveryService lifecycle: open/close conversations atomically on brief send (Wave 3)
+- [x] 07-02-PLAN.md — BotFrameworkAdapter: replace botMessages.js with JWT-validated adapter + setImmediate dispatch (Wave 2) (2026-06-17)
+- [x] 07-03-PLAN.md — conversationService: Claude call with brief context, history window, reply, message persistence (Wave 3) (2026-06-17)
+- [x] 07-04-PLAN.md — deliveryService lifecycle: open/close conversations atomically on brief send (Wave 3) (2026-06-17)
 - [ ] 07-05-PLAN.md — M365 intent classification + fresh data fetch + Azure Bot Service endpoint checkpoint (Wave 4)
 
 **Tasks:**
