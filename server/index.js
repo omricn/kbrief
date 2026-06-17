@@ -49,7 +49,7 @@ app.use(session({
 
 const authRouter        = require('./routes/auth');
 const apiRouter         = require('./routes/api');
-const botMessagesRouter = require('./routes/botMessages');
+const { router: botMessagesRouter } = require('./routes/botMessages');
 
 app.use('/auth',         authRouter);
 app.use('/api',          apiRouter);

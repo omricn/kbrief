@@ -1,45 +1,58 @@
 'use strict';
 
 const express = require('express');
-const router  = express.Router();
-const db      = require('../db');
+const { BotFrameworkAdapter, TurnContext } = require('botbuilder');
+const router = express.Router();
+const db = require('../db');
 
-// POST /api/messages — Bot Framework webhook
-// Teams calls this when the bot is installed, a member is added, etc.
-// We capture the conversation reference so sendTeamsDM can use it for proactive messaging.
-router.post('/', express.json(), (req, res) => {
-  res.sendStatus(200); // respond immediately
-
-  const activity = req.body;
-  if (!activity) return;
-
-  const type           = activity.type;
-  const serviceUrl     = activity.serviceUrl;
-  const conversationId = activity.conversation?.id;
-  const tenantId       = activity.channelData?.tenant?.id;
-  const aadObjectId    = activity.from?.aadObjectId;
-
-  console.log(`[bot] activity type=${type} from=${aadObjectId} conv=${conversationId}`);
-
-  if (!serviceUrl || !conversationId || !aadObjectId) return;
-
-  // Capture on install or when the bot is added to a conversation
-  const botId    = process.env.AZURE_CLIENT_ID;
-  const isInstall = type === 'installationUpdate' ||
-    (type === 'conversationUpdate' &&
-      (activity.membersAdded || []).some(m => m.id && m.id.includes(botId)));
-
-  if (!isInstall) return;
-
-  console.log(`[bot] storing conversation ref: aad=${aadObjectId} conv=${conversationId} url=${serviceUrl}`);
-  try {
-    db.prepare(
-      `INSERT OR REPLACE INTO bot_conversations (aad_object_id, conversation_id, service_url, tenant_id, updated_at)
-       VALUES (?, ?, ?, ?, datetime('now'))`
-    ).run(aadObjectId, conversationId, serviceUrl, tenantId || null);
-  } catch (err) {
-    console.error('[bot] failed to store conversation ref:', err.message);
-  }
+// Single adapter instance — appId/appPassword validate Bot Framework JWT on every request
+const adapter = new BotFrameworkAdapter({
+  appId:       process.env.AZURE_CLIENT_ID,
+  appPassword: process.env.AZURE_CLIENT_SECRET,
 });
 
-module.exports = router;
+// conversationService is wired in Plan 07-03; stub until then
+let handleUserMessage;
+try {
+  handleUserMessage = require('../services/conversationService').handleUserMessage;
+} catch (_) {
+  handleUserMessage = async () => console.log('[bot] conversationService not yet wired');
+}
+
+// POST /api/messages — Bot Framework messaging endpoint
+// Teams POSTs an Activity JSON payload here for every user message and lifecycle event.
+// express.json() is already applied globally in server/index.js — do NOT add it here.
+router.post('/', (req, res) => {
+  adapter.processActivity(req, res, async (context) => {
+    const { type, from, conversation } = context.activity;
+    const aadObjectId = from?.aadObjectId;
+    const ref = TurnContext.getConversationReference(context.activity);
+
+    if (type === 'message' && aadObjectId) {
+      // MUST detach async work — processActivity sends HTTP 200 after this handler returns.
+      // Claude API calls (5–15s) would breach the 15-second Teams deadline if awaited here.
+      setImmediate(() => handleUserMessage(context, adapter, ref, aadObjectId).catch(console.error));
+      return;
+    }
+
+    // installationUpdate / conversationUpdate — capture conversation reference
+    const botId = process.env.AZURE_CLIENT_ID;
+    const isInstall = type === 'installationUpdate' ||
+      (type === 'conversationUpdate' &&
+        (context.activity.membersAdded || []).some(m => m.id?.includes(botId)));
+
+    if (isInstall && aadObjectId && conversation?.id) {
+      console.log(`[bot] storing conversation ref: aad=${aadObjectId} conv=${conversation.id} url=${ref.serviceUrl}`);
+      try {
+        db.prepare(
+          `INSERT OR REPLACE INTO bot_conversations (aad_object_id, conversation_id, service_url, tenant_id, updated_at)
+           VALUES (?, ?, ?, ?, datetime('now'))`
+        ).run(aadObjectId, conversation.id, ref.serviceUrl, context.activity.channelData?.tenant?.id || null);
+      } catch (err) {
+        console.error('[bot] failed to store conversation ref:', err.message);
+      }
+    }
+  });
+});
+
+module.exports = { router, adapter };
