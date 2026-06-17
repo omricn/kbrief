@@ -3,9 +3,13 @@
 const Anthropic = require('@anthropic-ai/sdk');
 const db = require('../db');
 const { adapter } = require('../routes/botMessages');
+const graph = require('./graphService');
 
 // History sliding window: last 10 rows (5 user + 5 assistant exchanges)
 const HISTORY_WINDOW = 10;
+
+// Lookback window for ephemeral fresh M365 data fetched during conversation
+const FRESH_DATA_LOOKBACK_DAYS = 1;
 
 // Conversational replies are short — full briefs use 1500–7000
 const CONV_MAX_TOKENS = 800;
@@ -14,25 +18,70 @@ const CONV_MAX_TOKENS = 800;
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 /**
+ * Classify user intent and fetch relevant fresh M365 data if needed.
+ * Data is fetched ephemerally — it is passed to Claude but NEVER stored in the DB.
+ *
+ * @param {string} userText - The user's message text
+ * @param {string} entraOid - User's Entra Object ID for Graph API calls
+ * @returns {Promise<string|null>} Formatted fresh data string, or null if not needed
+ */
+async function classifyAndFetch(userText, entraOid) {
+  const text = userText.toLowerCase();
+  const wantsEmails = /email|inbox|message|received|sent|unread/.test(text);
+  const wantsCalendar = /meeting|calendar|schedule|appointment|invite/.test(text);
+  const wantsChats = /teams|chat|dm/.test(text);
+
+  if (!wantsEmails && !wantsCalendar && !wantsChats) return null;
+
+  const fetches = [];
+  if (wantsEmails)   fetches.push(['emails',   graph.getEmails(entraOid, FRESH_DATA_LOOKBACK_DAYS)]);
+  if (wantsCalendar) fetches.push(['calendar', graph.getCalendarEvents(entraOid, FRESH_DATA_LOOKBACK_DAYS)]);
+  if (wantsChats)    fetches.push(['chats',    graph.getTeamsChats(entraOid, FRESH_DATA_LOOKBACK_DAYS)]);
+
+  const results = await Promise.allSettled(fetches.map(([, p]) => p));
+
+  const parts = [];
+  fetches.forEach(([label], i) => {
+    const r = results[i];
+    if (r.status === 'fulfilled' && r.value?.length > 0) {
+      const items = r.value.slice(0, 10).map(item => {
+        if (label === 'emails')   return `- "${item.subject}" from ${item.from} (${item.received || ''})`;
+        if (label === 'calendar') return `- ${item.start || ''}: "${item.subject}"`;
+        if (label === 'chats')    return `- [${item.sent || ''}] ${item.from}: ${item.body || ''}`;
+        return JSON.stringify(item);
+      });
+      parts.push(`${label.toUpperCase()} (last ${FRESH_DATA_LOOKBACK_DAYS}d):\n${items.join('\n')}`);
+    } else if (r.status === 'rejected') {
+      console.warn(`[conv] fresh ${label} fetch failed:`, r.reason?.message);
+    }
+  });
+
+  return parts.length > 0 ? parts.join('\n\n') : null;
+}
+
+/**
  * Build the system prompt for conversational replies.
- * Injects the user's brief text so Claude can reference it in answers.
+ * Injects the user's brief text and any ephemerally-fetched fresh M365 data.
  *
  * @param {string} briefText - The Claude-generated brief delivered to the user today
+ * @param {string|null} freshData - Ephemerally fetched M365 data (never stored in DB)
  * @returns {string} System prompt string
  */
-function buildConversationalSystem(briefText) {
+function buildConversationalSystem(briefText, freshData) {
   return `You are KBrief, an AI assistant for KramerAV employees.
 The user received this daily brief earlier today. Use it as context for all answers.
 
 --- BRIEF ---
 ${briefText}
 --- END BRIEF ---
+${freshData ? `\n--- FRESH M365 DATA (fetched now, more recent than the brief) ---\n${freshData}\n--- END FRESH DATA ---` : ''}
 
 Guidelines:
 - Respond conversationally and concisely — plain text only, no markdown formatting
 - Reference the brief when directly relevant to the user's question
+- If fresh data is provided, use it to answer questions about recent activity
 - Do not regenerate or restate the full brief unless explicitly asked
-- If the user asks about something not covered in the brief, say so clearly
+- If the user asks about something not covered in the brief or fresh data, say so clearly
 - Keep replies short — 2 to 5 sentences unless a longer answer is truly needed`;
 }
 
@@ -89,8 +138,17 @@ async function handleUserMessage(context, _adapter, ref, aadObjectId) {
       'SELECT role, content FROM conversation_messages WHERE conversation_id = ? ORDER BY sent_at DESC LIMIT ?'
     ).all(conv.id, HISTORY_WINDOW).reverse();
 
+    // Step 5b: Classify user intent and fetch fresh M365 data if relevant.
+    // freshData is passed to Claude ephemerally — it is NEVER stored in conversation_messages.
+    let freshData = null;
+    try {
+      freshData = await classifyAndFetch(context.activity.text, user.entra_oid);
+    } catch (fetchErr) {
+      console.warn('[conv] classifyAndFetch error (graceful degradation):', fetchErr.message);
+    }
+
     // Step 6: Build prompt and call Claude
-    const system = buildConversationalSystem(conv.brief_text);
+    const system = buildConversationalSystem(conv.brief_text, freshData);
     const messages = [
       ...history.map(h => ({ role: h.role, content: h.content })),
       { role: 'user', content: userText },
