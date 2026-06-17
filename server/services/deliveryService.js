@@ -286,6 +286,49 @@ async function sendTeamsDM(entraOid, briefText) {
     throw new Error(`Bot Framework send message ${msgRes.status}: ${errBody.substring(0, 300)}`);
   }
   console.log(`[teams] message sent successfully`);
+
+  // Conversation lifecycle — D-02: open new conversation, close old one atomically
+  try {
+    const user = db.prepare('SELECT id FROM users WHERE entra_oid = ?').get(entraOid);
+    if (user) {
+      const now = new Date().toISOString();
+      // Build ConversationReference from bot_conversations row.
+      // This ref will be updated by conversationService on the first incoming reply
+      // if serviceUrl has rotated (RESEARCH.md Pitfall 2 mitigation).
+      const convRef = {
+        channelId:    'msteams',
+        serviceUrl:   serviceUrl.endsWith('/') ? serviceUrl.slice(0, -1) : serviceUrl,
+        conversation: {
+          id:       conversationId,
+          tenantId: process.env.AZURE_TENANT_ID,
+        },
+        bot: {
+          id:   process.env.AZURE_CLIENT_ID,
+          name: 'KBrief',
+        },
+        user: {
+          aadObjectId: entraOid,
+        },
+      };
+
+      db.transaction(() => {
+        // Close any existing open conversation (Pitfall 3: prevents duplicate open rows)
+        db.prepare('UPDATE conversations SET closed_at = ? WHERE user_id = ? AND closed_at IS NULL')
+          .run(now, user.id);
+        // Open new conversation with this brief
+        db.prepare(`
+          INSERT INTO conversations
+            (user_id, teams_conversation_id, teams_conversation_ref, brief_text, opened_at, last_active_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).run(user.id, conversationId, JSON.stringify(convRef), briefText, now, now);
+      })();
+
+      console.log(`[teams] conversation opened for user ${user.id}`);
+    }
+  } catch (convErr) {
+    // Log but do not rethrow — brief was delivered successfully; conversation tracking failure is non-fatal
+    console.error('[teams] failed to manage conversation lifecycle:', convErr.message);
+  }
 }
 
 // ── Email delivery ────────────────────────────────────────────────────────────
