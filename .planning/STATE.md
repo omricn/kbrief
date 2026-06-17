@@ -5,15 +5,15 @@
 See: .planning/PROJECT.md (updated 2026-06-08)
 
 **Core value:** Every enrolled KramerAV employee starts their day with a concise AI briefing surfacing what matters from their inbox, calendar, and chat automatically.
-**Current focus:** Phase 1 — Foundation & Auth
+**Current focus:** Phase 7 — Conversational Teams Bot
 
 ## Current Phase
 
-**Phase 2: Enrollment & Preferences**
-Status: Not started
-Goal: Users can enroll in KBrief and configure all their briefing preferences through a clean, functional portal.
-Context: `.planning/phases/02-enrollment-and-preferences/`
-Plans: TBD (run `/gsd-plan-phase 2` to generate)
+**Phase 7: Conversational Teams Bot**
+Status: In Progress (Plan 01 of N complete)
+Goal: Users can reply to their briefing in Teams and get AI responses with live data lookups.
+Context: `.planning/phases/07-conversational-teams-bot/`
+Current plan: 07-02 (next)
 
 ## Milestone
 
@@ -30,6 +30,7 @@ Phases 1–6 | 41 v1 requirements
 | Phase 4: Delivery & Scheduler | Not started | — |
 | Phase 5: Portal Polish & On-Demand | Not started | — |
 | Phase 6: Admin Panel & Cost Tracking | Not started | — |
+| Phase 7: Conversational Teams Bot | **In Progress** | — |
 
 ## Notes
 
@@ -45,5 +46,18 @@ Phases 1–6 | 41 v1 requirements
 - Two significant deployment pitfalls fixed and documented in project-azure-deployment memory
 - Key auth workarounds: no PKCE (confidential client), QUERY response mode, manual cookie signing (Express 5 + Node 22 incompatibility with express-session on-headers)
 
+## Phase 7 Progress
+
+**Plan 07-01 complete (2026-06-17):**
+- conversations and conversation_messages tables in init.js
+- botbuilder@4.23.3 installed in server/
+- jest installed with 4 failing TDD stubs in server/test/conversationService.test.js
+- Commits: 1eafa64, 62ab63a, 58b0079
+
+**Decisions:**
+- TEXT (not DATETIME) for date columns in new tables — ISO string pattern
+- closed_at nullable with no DEFAULT (null = active)
+- CHECK(role IN ('user','assistant')) enforced at DB level
+
 ---
-*Last updated: 2026-06-09 — Phase 1 complete, live at kbrief.kramerav.com*
+*Last updated: 2026-06-17 — Phase 7 Plan 01 complete*

@@ -18,7 +18,7 @@
 | 4 | Delivery & Scheduler | Briefings delivered on schedule via Teams/email; failures logged | DLVR-01–03, SCHED-01–03, LOGS-01, LOGS-03 | Pending |
 | 5 | Portal Polish & On-Demand | User portal complete with on-demand runs and delivery history | ODEM-01–03, LOGS-02 | Pending |
 | 6 | Admin Panel & Cost Tracking | IT admin has full visibility, control, and cost reporting | ADMN-01–06, APIM-01–02 | Pending |
-| 7 | Conversational Teams Bot | Users can reply to their brief for a context-aware multi-turn conversation | CONV-01–05 | Pending |
+| 7 | Conversational Teams Bot | Users can reply to their brief for a context-aware multi-turn conversation | CONV-01–05 | In Progress (1/5 plans) |
 
 ---
 
@@ -223,11 +223,20 @@ Plans:
 **Plans:** 5 plans
 
 Plans:
-- [ ] 07-01-PLAN.md — SQLite schema (conversations + conversation_messages tables) + botbuilder install
+- [x] 07-01-PLAN.md — SQLite schema (conversations + conversation_messages tables) + botbuilder install (2026-06-17)
 - [ ] 07-02-PLAN.md — botMessages.js rewrite: BotFrameworkAdapter with JWT validation and message dispatch
 - [ ] 07-03-PLAN.md — conversationService.js: user lookup, Claude call with brief context, reply, message persistence
 - [ ] 07-04-PLAN.md — deliveryService.js: open/close conversation rows on Teams DM brief send
 - [ ] 07-05-PLAN.md — M365 intent classification, fresh data fetch, and Azure Bot Service endpoint verification
+
+**Plans:** 5 plans
+
+Plans:
+- [x] 07-01-PLAN.md — SQLite schema (conversations + conversation_messages) + botbuilder install + jest test stubs (Wave 1) (2026-06-17)
+- [ ] 07-02-PLAN.md — BotFrameworkAdapter: replace botMessages.js with JWT-validated adapter + setImmediate dispatch (Wave 2)
+- [ ] 07-03-PLAN.md — conversationService: Claude call with brief context, history window, reply, message persistence (Wave 3)
+- [ ] 07-04-PLAN.md — deliveryService lifecycle: open/close conversations atomically on brief send (Wave 3)
+- [ ] 07-05-PLAN.md — M365 intent classification + fresh data fetch + Azure Bot Service endpoint checkpoint (Wave 4)
 
 **Tasks:**
 1. Add `POST /api/messages` Express route with Bot Framework adapter for incoming activities
