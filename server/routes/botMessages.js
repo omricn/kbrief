@@ -13,6 +13,12 @@ const adapter = new BotFrameworkAdapter({
 
 const { handleUserMessage } = require('../services/conversationService');
 
+// Log auth/turn errors so they appear in Azure App Service log stream
+adapter.onTurnError = async (context, error) => {
+  console.error('[bot] onTurnError:', error.message, error.stack?.split('\n')[1]);
+  try { await context.sendActivity('Sorry, the bot encountered an error. Please try again.'); } catch (_) {}
+};
+
 // POST /api/messages — Bot Framework messaging endpoint
 // Teams POSTs an Activity JSON payload here for every user message and lifecycle event.
 // express.json() is already applied globally in server/index.js — do NOT add it here.

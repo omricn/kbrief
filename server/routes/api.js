@@ -357,4 +357,19 @@ router.delete('/admin/users/:id/delivery-logs/today', requireAuth, requireAdmin,
   res.json({ cleared: result.changes });
 });
 
+/**
+ * GET /api/admin/debug-conv
+ * Temporary diagnostic: conversations + bot_conversations table state. Admin only.
+ */
+router.get('/admin/debug-conv', requireAuth, requireAdmin, (req, res) => {
+  const conversations = db.prepare(
+    'SELECT id, user_id, teams_conversation_id, opened_at, closed_at FROM conversations ORDER BY id DESC LIMIT 10'
+  ).all();
+  const botConvs = db.prepare(
+    'SELECT aad_object_id, conversation_id, service_url, updated_at FROM bot_conversations'
+  ).all();
+  const users = db.prepare('SELECT id, email, entra_oid FROM users').all();
+  res.json({ conversations, botConvs, users });
+});
+
 module.exports = router;
