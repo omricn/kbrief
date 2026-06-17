@@ -363,13 +363,17 @@ router.delete('/admin/users/:id/delivery-logs/today', requireAuth, requireAdmin,
  */
 router.get('/admin/debug-conv', requireAuth, requireAdmin, (req, res) => {
   const conversations = db.prepare(
-    'SELECT id, user_id, teams_conversation_id, opened_at, closed_at FROM conversations ORDER BY id DESC LIMIT 10'
+    'SELECT id, user_id, teams_conversation_id, opened_at, last_active_at, closed_at FROM conversations ORDER BY id DESC LIMIT 10'
+  ).all();
+  const messages = db.prepare(
+    'SELECT id, conversation_id, role, substr(content,1,80) as content_preview, sent_at FROM conversation_messages ORDER BY id DESC LIMIT 20'
   ).all();
   const botConvs = db.prepare(
     'SELECT aad_object_id, conversation_id, service_url, updated_at FROM bot_conversations'
   ).all();
   const users = db.prepare('SELECT id, email, entra_oid FROM users').all();
-  res.json({ conversations, botConvs, users });
+  const tokens = db.prepare('SELECT user_id, run_at, input_tokens, output_tokens FROM token_usage ORDER BY id DESC LIMIT 5').all();
+  res.json({ conversations, messages, botConvs, users, tokens });
 });
 
 module.exports = router;
