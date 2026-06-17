@@ -13,7 +13,8 @@
     "@azure/msal-node": "^5.2.3",
     "better-sqlite3": "^12.10.0",
     "@anthropic-ai/sdk": "^0.39.0",
-    "node-cron": "^3.0.3"
+    "node-cron": "^3.0.3",
+    "botbuilder": "^4.23.3"
   },
   "name": "kbrief"
 }
