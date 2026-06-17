@@ -191,8 +191,15 @@ async function handleUserMessage(context, botAdapter, ref, aadObjectId) {
     });
 
   } catch (err) {
-    console.error('[conv] handleUserMessage error:', err.message);
-    // Do not rethrow — this runs inside setImmediate where unhandled rejections crash the process
+    console.error('[conv] handleUserMessage error:', err.message, err.stack?.split('\n')[1]);
+    // Try to notify the user so silence doesn't mask the error
+    try {
+      await botAdapter.continueConversation(ref, async (ctx) => {
+        await ctx.sendActivity(`[debug] Bot error: ${err.message}`);
+      });
+    } catch (replyErr) {
+      console.error('[conv] error fallback also failed:', replyErr.message);
+    }
   }
 }
 
