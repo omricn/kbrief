@@ -10,10 +10,10 @@ See: .planning/PROJECT.md (updated 2026-06-08)
 ## Current Phase
 
 **Phase 7: Conversational Teams Bot**
-Status: In Progress (Plan 02 of N complete)
+Status: In Progress (Plan 03 of N complete)
 Goal: Users can reply to their briefing in Teams and get AI responses with live data lookups.
 Context: `.planning/phases/07-conversational-teams-bot/`
-Current plan: 07-03 (next)
+Current plan: 07-04 (next)
 
 ## Milestone
 
@@ -62,12 +62,24 @@ Phases 1–6 | 41 v1 requirements
 - server/index.js updated to destructure { router: botMessagesRouter }
 - Commit: 695ca8b
 
+**Plan 07-03 complete (2026-06-17):**
+- server/services/conversationService.js created with handleUserMessage
+- Full pipeline: aadObjectId lookup -> active conversation gate -> 10-turn history -> Claude call -> persist -> continueConversation reply
+- Brief text injected into Claude system prompt (D-04)
+- Anthropic client singleton at module level; HISTORY_WINDOW=10, CONV_MAX_TOKENS=800
+- botMessages.js try/catch stub replaced with direct require
+- Commits: 68ddc66, 0470135
+
 **Decisions:**
 - TEXT (not DATETIME) for date columns in new tables — ISO string pattern
 - closed_at nullable with no DEFAULT (null = active)
 - CHECK(role IN ('user','assistant')) enforced at DB level
 - setImmediate (not process.nextTick) to allow HTTP 200 to flush before async Claude call
 - handleUserMessage stubbed via try/catch require so app boots before Plan 07-03
+- Anthropic client instantiated once at module level (not per-request) — matches briefingService.js pattern
+- HISTORY_WINDOW=10, CONV_MAX_TOKENS=800 for conversational turn sizing
+- Non-enrolled / no-active-conversation users silently ignored (no reply, no error)
+- Raw M365 data never persisted to conversation_messages (only userText + Claude reply)
 
 ---
-*Last updated: 2026-06-17 — Phase 7 Plan 02 complete*
+*Last updated: 2026-06-17 — Phase 7 Plan 03 complete*
