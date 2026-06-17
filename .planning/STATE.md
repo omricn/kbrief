@@ -10,10 +10,10 @@ See: .planning/PROJECT.md (updated 2026-06-08)
 ## Current Phase
 
 **Phase 7: Conversational Teams Bot**
-Status: In Progress (Plan 01 of N complete)
+Status: In Progress (Plan 02 of N complete)
 Goal: Users can reply to their briefing in Teams and get AI responses with live data lookups.
 Context: `.planning/phases/07-conversational-teams-bot/`
-Current plan: 07-02 (next)
+Current plan: 07-03 (next)
 
 ## Milestone
 
@@ -54,10 +54,20 @@ Phases 1–6 | 41 v1 requirements
 - jest installed with 4 failing TDD stubs in server/test/conversationService.test.js
 - Commits: 1eafa64, 62ab63a, 58b0079
 
+**Plan 07-02 complete (2026-06-17):**
+- server/routes/botMessages.js rewritten with BotFrameworkAdapter for JWT validation
+- setImmediate async dispatch for message activities (sub-15s Teams response guarantee)
+- install-capture logic preserved for bot_conversations table
+- adapter exported as { router, adapter } for conversationService proactive messaging
+- server/index.js updated to destructure { router: botMessagesRouter }
+- Commit: 695ca8b
+
 **Decisions:**
 - TEXT (not DATETIME) for date columns in new tables — ISO string pattern
 - closed_at nullable with no DEFAULT (null = active)
 - CHECK(role IN ('user','assistant')) enforced at DB level
+- setImmediate (not process.nextTick) to allow HTTP 200 to flush before async Claude call
+- handleUserMessage stubbed via try/catch require so app boots before Plan 07-03
 
 ---
-*Last updated: 2026-06-17 — Phase 7 Plan 01 complete*
+*Last updated: 2026-06-17 — Phase 7 Plan 02 complete*
