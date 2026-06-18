@@ -130,8 +130,17 @@ Guidelines:
  * @param {string} aadObjectId - User's AAD Object ID (from activity.from.aadObjectId)
  */
 async function handleUserMessage(context, botAdapter, ref, aadObjectId) {
+  // Raw entry point log — before any condition, uses no helpers
+  try {
+    db.prepare('INSERT INTO bot_debug (activity_type, aad_object_id, user_text, step) VALUES (?,?,?,?)')
+      .run('hum', String(aadObjectId || ''), String(context?.activity?.text || '').substring(0, 80), 'entered');
+  } catch (e) { console.error('[hum-entered-fail]', e.message); }
+
   const userText = (context.activity.text || '').trim();
-  if (!userText) return;
+  if (!userText) {
+    try { db.prepare('INSERT INTO bot_debug (activity_type, aad_object_id, user_text, step) VALUES (?,?,?,?)').run('hum', String(aadObjectId || ''), '', 'empty-text'); } catch (_) {}
+    return;
+  }
 
   const dbg = (step) => {
     try { db.prepare('INSERT INTO bot_debug (activity_type, aad_object_id, user_text, step) VALUES (?,?,?,?)').run('conv', aadObjectId, userText.substring(0, 80), step); } catch (_) {}
