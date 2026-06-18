@@ -373,7 +373,8 @@ router.get('/admin/debug-conv', requireAuth, requireAdmin, (req, res) => {
   ).all();
   const users = db.prepare('SELECT id, email, entra_oid FROM users').all();
   const tokens = db.prepare('SELECT user_id, run_at, input_tokens, output_tokens FROM token_usage ORDER BY id DESC LIMIT 5').all();
-  res.json({ conversations, messages, botConvs, users, tokens });
+  const botDebug = db.prepare('SELECT * FROM bot_debug ORDER BY id DESC LIMIT 20').all();
+  res.json({ conversations, messages, botConvs, users, tokens, botDebug });
 });
 
 module.exports = router;

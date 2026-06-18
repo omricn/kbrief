@@ -28,6 +28,13 @@ router.post('/', (req, res) => {
     const aadObjectId = from?.aadObjectId;
     const ref = TurnContext.getConversationReference(context.activity);
 
+    // Debug: log every incoming activity to bot_debug table
+    try {
+      db.prepare(
+        'INSERT INTO bot_debug (activity_type, aad_object_id, user_text, step) VALUES (?, ?, ?, ?)'
+      ).run(type || 'unknown', aadObjectId || 'MISSING', (context.activity.text || '').substring(0, 100), 'received');
+    } catch (_) {}
+
     if (type === 'message' && aadObjectId) {
       // MUST detach async work — processActivity sends HTTP 200 after this handler returns.
       // Claude API calls (5–15s) would breach the 15-second Teams deadline if awaited here.

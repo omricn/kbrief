@@ -78,6 +78,15 @@ function initDb() {
       content         TEXT    NOT NULL,
       sent_at         TEXT    NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS bot_debug (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      activity_type TEXT,
+      aad_object_id TEXT,
+      user_text     TEXT,
+      step          TEXT,
+      created_at    TEXT DEFAULT (datetime('now'))
+    );
   `);
 
   // Migrations for existing databases
