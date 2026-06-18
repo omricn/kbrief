@@ -145,7 +145,7 @@ function buildPrompt(user, prefs, data) {
 
   if (data.transcripts.length) {
     const parts = data.transcripts.map(t =>
-      `Meeting: "${t.subject}" (${fmt(t.startTime)})\n${t.content.substring(0, 1500)}`
+      `Meeting: "${t.subject}" (${fmt(t.startTime)}) [user-response: ${t.userResponse || 'none'}]\n${t.content.substring(0, 1500)}`
     ).join('\n\n');
     sections.push(`### MEETING TRANSCRIPTS — ${data.transcripts.length}\n${parts}`);
   }
@@ -188,6 +188,7 @@ Critical rules:
 - Emails and messages from the user's manager or direct reports should be treated as higher priority — flag them clearly when relevant
 - When a known person from the ORG CONTEXT appears in the data, use their name and role naturally (e.g. "your manager Sarah" or "your report John")
 - Be factual. Do not invent information not present in the data
+- **Meeting attendance language**: each transcript includes a `[user-response: ...]` tag. If the response is `accepted` or `organizer`, you may say "you attended". For any other response (`tentativelyAccepted`, `notResponded`, `none`, etc.), use neutral language: "a transcript from this meeting shows..." — never assume attendance without confirmation
 - **If transcript data is present, the Meeting Insights section is mandatory and must always be written in full** — do not skip, abbreviate, or omit it regardless of brief length or complexity level`;
 }
 

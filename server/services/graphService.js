@@ -207,7 +207,7 @@ async function getMeetingTranscripts(entraOid, lookbackDays) {
   try {
     // Use calendarView so we catch meetings the user attended (not just organized).
     // Paginate — $top=20 silently truncates a 2-week window with many meetings.
-    const CAL_SELECT = 'subject,start,organizer,onlineMeeting,onlineMeetingUrl,isOnlineMeeting';
+    const CAL_SELECT = 'subject,start,organizer,onlineMeeting,onlineMeetingUrl,isOnlineMeeting,responseStatus';
     let allCalEvents = [];
     let nextCalUrl = `/users/${entraOid}/calendarView?startDateTime=${since}&endDateTime=${until}&$select=${CAL_SELECT}&$top=100`;
     for (let p = 0; p < 5 && nextCalUrl; p++) {
@@ -318,9 +318,10 @@ async function getMeetingTranscripts(entraOid, lookbackDays) {
               .substring(0, 3000);
             if (text.length > 80) {
               transcripts.push({
-                subject:   event.subject || '(untitled)',
-                startTime: event.start?.dateTime || '',
-                content:   text,
+                subject:      event.subject || '(untitled)',
+                startTime:    event.start?.dateTime || '',
+                content:      text,
+                userResponse: event.responseStatus?.response || 'none',
               });
             }
           } catch (e) { console.log(`[transcripts] content error for "${event.subject}":`, e.message); }
