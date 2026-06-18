@@ -36,9 +36,10 @@ router.post('/', (req, res) => {
     } catch (_) {}
 
     if (type === 'message' && aadObjectId) {
-      // MUST detach async work — processActivity sends HTTP 200 after this handler returns.
-      // Claude API calls (5–15s) would breach the 15-second Teams deadline if awaited here.
-      setImmediate(() => handleUserMessage(context, adapter, ref, aadObjectId).catch(console.error));
+      // Extract text NOW — botbuilder revokes the TurnContext Proxy after the turn ends,
+      // so setImmediate callbacks cannot safely access context.activity.*
+      const userText = (context.activity.text || '').trim();
+      setImmediate(() => handleUserMessage(userText, adapter, ref, aadObjectId).catch(console.error));
       return;
     }
 

@@ -108,62 +108,32 @@ Guidelines:
 }
 
 /**
- * Handle an incoming user message activity from Teams.
+ * Handle an incoming user message from Teams.
  *
- * Flow:
- *   1. Extract and validate user text
- *   2. Look up user by AAD Object ID
- *   3. Load active conversation (closed_at IS NULL)
- *   4. Update conversation ref + last_active_at
- *   5. Load history sliding window (last HISTORY_WINDOW messages)
- *   6. Call Claude with brief context + history
- *   7. Persist user message and assistant reply
- *   8. Log token usage for cost tracking
- *   9. Deliver reply via adapter.continueConversation (proactive message)
+ * Called via setImmediate in botMessages.js. The TurnContext Proxy is revoked after
+ * the turn handler returns, so all context data must be extracted BEFORE setImmediate.
  *
- * This function is called inside setImmediate in botMessages.js — NEVER rethrow
- * errors here as unhandled rejections would crash the process.
- *
- * @param {TurnContext} context - Bot Framework turn context
- * @param {BotFrameworkAdapter} botAdapter - Adapter passed from botMessages.js router
+ * @param {string} userText - Plain text of the user's message (extracted before setImmediate)
+ * @param {BotFrameworkAdapter} botAdapter - Adapter (unused, kept for signature compat)
  * @param {ConversationReference} ref - Conversation reference for proactive reply
  * @param {string} aadObjectId - User's AAD Object ID (from activity.from.aadObjectId)
  */
-async function handleUserMessage(context, botAdapter, ref, aadObjectId) {
-  // Raw entry point log — before any condition, uses no helpers
-  try {
-    db.prepare('INSERT INTO bot_debug (activity_type, aad_object_id, user_text, step) VALUES (?,?,?,?)')
-      .run('hum', String(aadObjectId || ''), String(context?.activity?.text || '').substring(0, 80), 'entered');
-  } catch (e) { console.error('[hum-entered-fail]', e.message); }
-
-  const userText = (context.activity.text || '').trim();
-  if (!userText) {
-    try { db.prepare('INSERT INTO bot_debug (activity_type, aad_object_id, user_text, step) VALUES (?,?,?,?)').run('hum', String(aadObjectId || ''), '', 'empty-text'); } catch (_) {}
-    return;
-  }
-
-  const dbg = (step) => {
-    try { db.prepare('INSERT INTO bot_debug (activity_type, aad_object_id, user_text, step) VALUES (?,?,?,?)').run('conv', aadObjectId, userText.substring(0, 80), step); } catch (_) {}
-  };
-
-  dbg('hum-start');
+async function handleUserMessage(userText, botAdapter, ref, aadObjectId) {
+  if (!userText) return;
 
   try {
     // Step 2: Look up the user by their AAD Object ID
     const user = db.prepare('SELECT * FROM users WHERE entra_oid = ?').get(aadObjectId);
     if (!user) {
-      dbg('hum-no-user');
       console.warn(`[conv] user not found for aadObjectId=${aadObjectId}`);
       return;
     }
-    dbg(`hum-user-${user.id}`);
 
     // Step 3: Load the active conversation (most recent non-closed)
     const conv = db.prepare(
       'SELECT * FROM conversations WHERE user_id = ? AND closed_at IS NULL ORDER BY opened_at DESC LIMIT 1'
     ).get(user.id);
     if (!conv) {
-      dbg('hum-no-conv');
       console.log(`[conv] no active conversation for user ${user.id} — sending fallback`);
       await sendBotReply(ref,
         "You don't have an active brief session yet. " +
@@ -172,29 +142,25 @@ async function handleUserMessage(context, botAdapter, ref, aadObjectId) {
       );
       return;
     }
-    dbg(`hum-conv-${conv.id}`);
 
     // Step 4: Update conversation ref (serviceUrl may rotate) and last_active_at
     db.prepare(
       'UPDATE conversations SET teams_conversation_ref = ?, last_active_at = ? WHERE id = ?'
     ).run(JSON.stringify(ref), new Date().toISOString(), conv.id);
-    dbg('hum-step4-done');
 
     // Step 5: Load history sliding window — DESC gives newest first, reverse for Claude
     const history = db.prepare(
       'SELECT role, content FROM conversation_messages WHERE conversation_id = ? ORDER BY sent_at DESC LIMIT ?'
     ).all(conv.id, HISTORY_WINDOW).reverse();
-    dbg('hum-step5-done');
 
     // Step 5b: Classify user intent and fetch fresh M365 data if relevant.
     // freshData is passed to Claude ephemerally — it is NEVER stored in conversation_messages.
     let freshData = null;
     try {
-      freshData = await classifyAndFetch(context.activity.text, user.entra_oid);
+      freshData = await classifyAndFetch(userText, user.entra_oid);
     } catch (fetchErr) {
       console.warn('[conv] classifyAndFetch error (graceful degradation):', fetchErr.message);
     }
-    dbg('hum-step5b-done');
 
     // Step 6: Build prompt and call Claude
     const system = buildConversationalSystem(conv.brief_text, freshData);
@@ -202,7 +168,6 @@ async function handleUserMessage(context, botAdapter, ref, aadObjectId) {
       ...history.map(h => ({ role: h.role, content: h.content })),
       { role: 'user', content: userText },
     ];
-    dbg('hum-step6-calling-claude');
 
     const response = await client.messages.create({
       model: 'claude-sonnet-4-6',
@@ -210,7 +175,6 @@ async function handleUserMessage(context, botAdapter, ref, aadObjectId) {
       system,
       messages,
     });
-    dbg('hum-step6-claude-done');
 
     const replyText = response.content[0]?.text || "I'm sorry, I couldn't process that.";
 
@@ -222,9 +186,8 @@ async function handleUserMessage(context, botAdapter, ref, aadObjectId) {
     db.prepare(
       'INSERT INTO conversation_messages (conversation_id, role, content, sent_at) VALUES (?, ?, ?, ?)'
     ).run(conv.id, 'assistant', replyText, now);
-    dbg('hum-step7-done');
 
-    // Step 8: Log token usage for cost tracking (Phase 6 admin panel)
+    // Step 8: Log token usage for cost tracking
     const inputTokens  = response.usage?.input_tokens  || 0;
     const outputTokens = response.usage?.output_tokens || 0;
     db.prepare(
@@ -232,18 +195,14 @@ async function handleUserMessage(context, botAdapter, ref, aadObjectId) {
     ).run(user.id, inputTokens, outputTokens);
 
     // Step 9: Deliver reply via direct Bot Framework REST API (same auth as sendTeamsDM)
-    dbg('hum-step9-sending-reply');
     await sendBotReply(ref, replyText);
-    dbg('hum-step9-done');
 
   } catch (err) {
     console.error('[conv] handleUserMessage error:', err.message, err.stack?.split('\n')[1]);
-    dbg(`hum-error:${err.message.substring(0, 60)}`);
     try {
       await sendBotReply(ref, `[debug] Bot error: ${err.message}`);
     } catch (replyErr) {
       console.error('[conv] error fallback also failed:', replyErr.message);
-      dbg(`hum-reply-error:${replyErr.message.substring(0, 60)}`);
     }
   }
 }
