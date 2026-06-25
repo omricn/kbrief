@@ -164,14 +164,14 @@ async function handleUserMessage(userText, botAdapter, ref, aadObjectId) {
       'SELECT role, content FROM conversation_messages WHERE conversation_id = ? ORDER BY sent_at DESC LIMIT ?'
     ).all(conv.id, HISTORY_WINDOW).reverse();
 
-    // Build a stale-brief disclaimer shown only on the first message of old conversations.
-    // Daily users (brief < 20h old) never see it; weekly/manual users always see it on first reply.
+    // Build a stale-brief disclaimer shown once per conversation when brief is >3 hours old.
     const briefAgeHours = (Date.now() - new Date(conv.opened_at).getTime()) / 3600000;
     const briefDate = new Date(conv.opened_at).toLocaleString('en-GB', {
       timeZone: 'Asia/Jerusalem', weekday: 'short', month: 'short',
       day: 'numeric', hour: '2-digit', minute: '2-digit',
     });
-    const disclaimer = briefAgeHours > 3 && history.length === 0
+    const showDisclaimer = briefAgeHours > 3 && !conv.disclaimer_shown;
+    const disclaimer = showDisclaimer
       ? `Note: This conversation is based on your KBrief from ${briefDate}. ` +
         `For the most up-to-date information, generate a new brief from the KBrief portal.\n\n`
       : '';
@@ -219,6 +219,10 @@ async function handleUserMessage(userText, botAdapter, ref, aadObjectId) {
 
     // Step 9: Deliver reply via direct Bot Framework REST API (same auth as sendTeamsDM)
     await sendBotReply(ref, disclaimer + replyText);
+
+    if (showDisclaimer) {
+      db.prepare('UPDATE conversations SET disclaimer_shown = 1 WHERE id = ?').run(conv.id);
+    }
 
   } catch (err) {
     console.error('[conv] handleUserMessage error:', err.message, err.stack?.split('\n')[1]);

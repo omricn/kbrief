@@ -98,6 +98,7 @@ function initDb() {
     // Remove duplicate preferences rows (keep only the latest per user) then enforce uniqueness
     `DELETE FROM preferences WHERE id NOT IN (SELECT MAX(id) FROM preferences GROUP BY user_id)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS preferences_user_id_unique ON preferences (user_id)`,
+    `ALTER TABLE conversations ADD COLUMN disclaimer_shown INTEGER NOT NULL DEFAULT 0`,
   ];
   for (const sql of migrations) {
     try { db.exec(sql); } catch (_) { /* column already exists */ }
