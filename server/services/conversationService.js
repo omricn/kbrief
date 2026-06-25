@@ -90,7 +90,17 @@ async function classifyAndFetch(userText, entraOid) {
  * @returns {string} System prompt string
  */
 function buildConversationalSystem(briefText, freshData) {
+  const now = new Date().toLocaleString('en-GB', {
+    timeZone:  'Asia/Jerusalem',
+    weekday:   'long',
+    year:      'numeric',
+    month:     'long',
+    day:       'numeric',
+    hour:      '2-digit',
+    minute:    '2-digit',
+  });
   return `You are KBrief, an AI assistant for KramerAV employees.
+The current date and time is: ${now} (Israel time).
 The user received this brief most recently. Use it as context for all answers.
 
 --- BRIEF ---
@@ -100,6 +110,7 @@ ${freshData ? `\n--- FRESH M365 DATA (fetched now, more recent than the brief) -
 
 Guidelines:
 - Respond conversationally and concisely — plain text only, no markdown formatting
+- Use the current time to determine whether meetings from the brief have already passed or are still upcoming
 - Reference the brief when directly relevant to the user's question
 - If fresh data is provided, use it to answer questions about recent activity
 - Do not regenerate or restate the full brief unless explicitly asked

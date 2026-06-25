@@ -37,7 +37,9 @@ Be selective. Skip routine notifications, automated messages, and low-urgency FY
 
 function fmt(iso) {
   if (!iso) return '';
-  return new Date(iso).toLocaleString('en-IL', {
+  // Append Z if no timezone indicator — Graph returns UTC datetimes without the Z suffix
+  const normalized = /[Z+]/.test(iso) ? iso : iso + 'Z';
+  return new Date(normalized).toLocaleString('en-GB', {
     timeZone:  'Asia/Jerusalem',
     dateStyle: 'short',
     timeStyle: 'short',
