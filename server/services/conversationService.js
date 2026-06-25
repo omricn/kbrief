@@ -164,6 +164,18 @@ async function handleUserMessage(userText, botAdapter, ref, aadObjectId) {
       'SELECT role, content FROM conversation_messages WHERE conversation_id = ? ORDER BY sent_at DESC LIMIT ?'
     ).all(conv.id, HISTORY_WINDOW).reverse();
 
+    // Build a stale-brief disclaimer shown only on the first message of old conversations.
+    // Daily users (brief < 20h old) never see it; weekly/manual users always see it on first reply.
+    const briefAgeHours = (Date.now() - new Date(conv.opened_at).getTime()) / 3600000;
+    const briefDate = new Date(conv.opened_at).toLocaleString('en-GB', {
+      timeZone: 'Asia/Jerusalem', weekday: 'short', month: 'short',
+      day: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
+    const disclaimer = briefAgeHours > 20 && history.length === 0
+      ? `Note: This conversation is based on your KBrief from ${briefDate}. ` +
+        `For the most up-to-date information, generate a new brief from the KBrief portal.\n\n`
+      : '';
+
     // Step 5b: Classify user intent and fetch fresh M365 data if relevant.
     // freshData is passed to Claude ephemerally — it is NEVER stored in conversation_messages.
     let freshData = null;
@@ -206,7 +218,7 @@ async function handleUserMessage(userText, botAdapter, ref, aadObjectId) {
     ).run(user.id, inputTokens, outputTokens);
 
     // Step 9: Deliver reply via direct Bot Framework REST API (same auth as sendTeamsDM)
-    await sendBotReply(ref, replyText);
+    await sendBotReply(ref, disclaimer + replyText);
 
   } catch (err) {
     console.error('[conv] handleUserMessage error:', err.message, err.stack?.split('\n')[1]);
