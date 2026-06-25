@@ -171,7 +171,7 @@ async function handleUserMessage(userText, botAdapter, ref, aadObjectId) {
       timeZone: 'Asia/Jerusalem', weekday: 'short', month: 'short',
       day: 'numeric', hour: '2-digit', minute: '2-digit',
     });
-    const disclaimer = briefAgeHours > 20 && history.length === 0
+    const disclaimer = briefAgeHours > 3 && history.length === 0
       ? `Note: This conversation is based on your KBrief from ${briefDate}. ` +
         `For the most up-to-date information, generate a new brief from the KBrief portal.\n\n`
       : '';
