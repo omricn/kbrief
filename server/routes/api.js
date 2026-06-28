@@ -93,6 +93,7 @@ router.get('/preferences', requireAuth, (req, res) => {
     lookbackDays:       prefs.lookback_days        != null ? prefs.lookback_days : 14,
     reportComplexity:   prefs.report_complexity    != null ? prefs.report_complexity : 1,
     customInstructions: prefs.custom_instructions  || '',
+    workDaysOnly:       prefs.work_days_only != null ? Boolean(prefs.work_days_only) : true,
   });
 });
 
@@ -116,6 +117,7 @@ router.put('/preferences', requireAuth, (req, res) => {
     lookbackDays,
     reportComplexity,
     customInstructions,
+    workDaysOnly,
   } = req.body;
 
   // Validate
@@ -157,17 +159,19 @@ router.put('/preferences', requireAuth, (req, res) => {
       lookback_days       = COALESCE(?, lookback_days),
       report_complexity   = COALESCE(?, report_complexity),
       custom_instructions = COALESCE(?, custom_instructions),
+      work_days_only      = COALESCE(?, work_days_only),
       updated_at          = CURRENT_TIMESTAMP
     WHERE user_id = ?
   `);
 
   const result = update.run(
-    deliveryTime       !== undefined ? deliveryTime       : null,
-    deliveryMethod     !== undefined ? deliveryMethod     : null,
-    dataScope          !== undefined ? dataScope.join(',') : null,
-    lookbackDays       !== undefined ? Number(lookbackDays) : null,
+    deliveryTime       !== undefined ? deliveryTime          : null,
+    deliveryMethod     !== undefined ? deliveryMethod        : null,
+    dataScope          !== undefined ? dataScope.join(',')   : null,
+    lookbackDays       !== undefined ? Number(lookbackDays)  : null,
     reportComplexity   !== undefined ? Number(reportComplexity) : null,
-    customInstructions !== undefined ? customInstructions : null,
+    customInstructions !== undefined ? customInstructions    : null,
+    workDaysOnly       !== undefined ? (workDaysOnly ? 1 : 0) : null,
     user.id,
   );
 

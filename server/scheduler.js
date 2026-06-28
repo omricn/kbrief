@@ -22,6 +22,12 @@ function todayJerusalem() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jerusalem' });
 }
 
+function isWorkDay() {
+  // Returns true Sun–Thu, false Fri–Sat (Israel work week), using Israel time
+  const dayStr = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' }).format(new Date());
+  return !['Fri', 'Sat'].includes(dayStr);
+}
+
 function logDelivery(userId, method, status, errorMessage) {
   try {
     db.prepare(`
@@ -100,13 +106,17 @@ async function tick() {
   // Skip users who already had a successful delivery today, or a 'started'
   // entry within the last 10 minutes (in-progress restart guard).
   // Old stale 'started' entries (e.g., from a crashed run) do not block.
+  const workDay = isWorkDay();
+
   const users = db.prepare(`
     SELECT u.id, u.email, u.display_name, u.entra_oid,
            p.delivery_time, p.delivery_method, p.data_scope,
-           p.lookback_days, p.report_complexity, p.custom_instructions
+           p.lookback_days, p.report_complexity, p.custom_instructions,
+           p.work_days_only
     FROM users u
     JOIN preferences p ON p.user_id = u.id
     WHERE u.is_enrolled = 1
+      AND (p.work_days_only = 0 OR ? = 1)
       AND p.delivery_time = ?
       AND u.id NOT IN (
         SELECT user_id FROM delivery_logs
@@ -117,7 +127,7 @@ async function tick() {
           )
       )
     GROUP BY u.id
-  `).all(timeStr, todayStr);
+  `).all(workDay ? 1 : 0, timeStr, todayStr);
 
   if (users.length === 0) return;
 

@@ -410,6 +410,27 @@ export default function Preferences({ user, greeting, firstName, onNavigate }) {
 
                 <div className="section-divider" />
 
+                {/* Work week only */}
+                <div className="form-group">
+                  <label className="form-label">Delivery days</label>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <label className="form-check">
+                      <input
+                        type="checkbox"
+                        className="form-check-input"
+                        checked={prefs.workDaysOnly !== false}
+                        onChange={e => updatePref('workDaysOnly', e.target.checked)}
+                      />
+                      <span className="form-check-label">Work week only (Sun–Thu)</span>
+                    </label>
+                    {prefs.workDaysOnly === false && (
+                      <div className="form-text" style={{ marginTop: 0 }}>Brief will also be sent on Fridays and Saturdays.</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="section-divider" />
+
                 {/* Look back */}
                 <div className="form-group">
                   <label className="form-label">Briefing covers</label>
