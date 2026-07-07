@@ -1,4 +1,5 @@
 'use strict';
+const { demoAuth } = require('./middleware/demoAuth');
 
 require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
 
@@ -26,6 +27,9 @@ try {
   console.error('Database initialization failed:', err);
   process.exit(1);
 }
+
+// Demo mode: auto-authenticate without Azure SSO (DEMO_MODE=true in .env)
+if (process.env.DEMO_MODE === 'true') app.use(demoAuth);
 
 app.use(session({
   store: new SqliteStore({
